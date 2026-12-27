@@ -3,7 +3,9 @@ package ru.spark108.skyblock.limits;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import org.junit.jupiter.api.Test;
+import ru.spark108.skyblock.protection.PistonPullSync;
 
 import java.util.List;
 import java.util.Map;
@@ -46,6 +48,30 @@ class IslandCountsTest {
                 false, (chunk, block) -> destination.equals(chunk) ? 1 : 0));
         assertTrue(IslandCounts.canMove(positions, Direction.WEST, pos -> MACHINE, Map.of(MACHINE, ONE),
                 false, (chunk, block) -> 0));
+    }
+
+    @Test
+    void rejectedStickyPullRetractsOnlyTheHeadOnTheClient() {
+        var sync = new PistonPullSync();
+        BlockPos base = new BlockPos(14, 64, 0);
+        BlockPos source = base.east(2);
+        var rules = Map.of(MACHINE, new BlockLimit(2, -1));
+        var destination = new ChunkPos(base);
+        sync.beginEvent();
+        boolean allowed = IslandCounts.canMove(List.of(source), Direction.WEST, pos -> MACHINE, rules, false,
+                (chunk, block) -> destination.equals(chunk) ? 2 : 1);
+        assertFalse(allowed);
+        if (!allowed) sync.deny(base);
+        assertEquals(PistonBaseBlock.TRIGGER_DROP, sync.clientAction(base, PistonBaseBlock.TRIGGER_CONTRACT));
+        assertEquals(PistonBaseBlock.TRIGGER_CONTRACT, sync.clientAction(base.north(), PistonBaseBlock.TRIGGER_CONTRACT));
+        assertEquals(PistonBaseBlock.TRIGGER_EXTEND, sync.clientAction(base, PistonBaseBlock.TRIGGER_EXTEND));
+        assertEquals(PistonBaseBlock.TRIGGER_DROP, sync.clientAction(base, PistonBaseBlock.TRIGGER_DROP));
+        assertEquals(PistonBaseBlock.TRIGGER_CONTRACT, new PistonPullSync().clientAction(base, PistonBaseBlock.TRIGGER_CONTRACT));
+
+        sync.beginEvent();
+        assertTrue(IslandCounts.canMove(List.of(source), Direction.WEST, pos -> MACHINE, rules, false,
+                (chunk, block) -> 1));
+        assertEquals(PistonBaseBlock.TRIGGER_CONTRACT, sync.clientAction(base, PistonBaseBlock.TRIGGER_CONTRACT));
     }
 
     @Test
