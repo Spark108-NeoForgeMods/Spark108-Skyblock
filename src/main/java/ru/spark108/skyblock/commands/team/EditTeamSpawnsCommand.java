@@ -1,5 +1,7 @@
 package ru.spark108.skyblock.commands.team;
 
+import ru.spark108.skyblock.protection.IslandAccess;
+import net.minecraft.network.chat.Component;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -88,6 +90,10 @@ public class EditTeamSpawnsCommand {
                 break;
         }
 
+        if (!team.isSpawn() && !IslandAccess.bounds(team).contains(result.getValue().pos())) {
+            source.sendFailure(SkyComponents.ERROR_POSITION_TOO_FAR_AWAY);
+            return 0;
+        }
         team.addPossibleSpawn(result.getValue());
         source.sendSuccess(() -> SkyComponents.SUCCESS_SPAWN_ADDED.apply(pos.getX(), pos.getY(), pos.getZ()).withStyle(ChatFormatting.GOLD), false);
         return 1;
@@ -145,6 +151,10 @@ public class EditTeamSpawnsCommand {
         ServerPlayer player = source.getPlayerOrException();
         Team team = data.getTeamFromPlayer(player);
 
+        if (team != null && !IslandAccess.manage(player, team)) {
+            source.sendFailure(Component.literal("Требуются права владельца острова"));
+            return null;
+        }
         // the spawns are relative to the island, so they can only be edited in the dimension the island is in
         if (level != data.getLevelFor(team != null ? team : data.getSpawn())) {
             source.sendFailure(SkyComponents.ERROR_WRONG_POSITION);
@@ -173,7 +183,7 @@ public class EditTeamSpawnsCommand {
             player = (ServerPlayer) source.getEntity();
             team = data.getTeamFromPlayer(player);
 
-            if (team == null) {
+            if (!IslandAccess.manage(player, team)) {
                 source.sendFailure(SkyComponents.ERROR_USER_HAS_NO_TEAM);
                 return 0;
             }

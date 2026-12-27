@@ -89,10 +89,10 @@ public class TeamRegistry {
         return this.byId.size();
     }
 
-    public ListTag saveToList() {
+    public ListTag saveToList(UUID viewer) {
         ListTag list = new ListTag();
         for (Team team : this.byId.values()) {
-            list.add(team.serializeNBT());
+            list.add(team.serializeNBT(viewer));
         }
 
         return list;

@@ -44,7 +44,7 @@ side = "BOTH"
 [[dependencies.spark108_skyblock]]
 modId = "spark108_skyblockgui"
 type = "optional"
-versionRange = "[1.1.1,)"
+versionRange = "[1.2.0,)"
 ordering = "NONE"
 side = "BOTH"
 
@@ -61,3 +61,7 @@ config = "spark108_skyblock.mixins.json"
 [[mixins]]
 config = "spark108_skyblock.infiniverse.mixins.json"
 requiredMods = ["infiniverse"]
+
+[[mixins]]
+config = "spark108_skyblock.opac.mixins.json"
+requiredMods = ["openpartiesandclaims"]

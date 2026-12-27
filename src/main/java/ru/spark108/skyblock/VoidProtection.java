@@ -35,9 +35,14 @@ public final class VoidProtection {
             return;
         }
 
-        BlockPos origin = BlockPos.containing(player.getX(), bottom, player.getZ());
-        Optional<BlockPos> landing = findLanding(origin, pos -> level.getWorldBorder().isWithinBounds(pos)
-                && (level.isEmptyBlock(pos) || level.getBlockState(pos).is(Blocks.GLASS)), level::isEmptyBlock);
+        var team = ru.spark108.skyblock.protection.IslandAccess.team(level);
+        var bounds = team == null ? null : ru.spark108.skyblock.protection.IslandAccess.bounds(team);
+        boolean canBuild = team == null || ru.spark108.skyblock.protection.IslandAccess.permitted(team, player, "build");
+        BlockPos origin = bounds == null ? BlockPos.containing(player.getX(), bottom, player.getZ())
+                : BlockPos.containing(bounds.clampX(player.getX()), bottom, bounds.clampZ(player.getZ()));
+        Optional<BlockPos> landing = findLanding(origin, pos -> (bounds == null || bounds.contains(pos)) && level.getWorldBorder().isWithinBounds(pos)
+                && !ru.spark108.skyblock.compat.opac.OpacCompat.isServerClaim(level, pos)
+                && (canBuild && level.isEmptyBlock(pos) || level.getBlockState(pos).is(Blocks.GLASS)), level::isEmptyBlock);
 
         if (player.isFallFlying()) {
             player.stopFallFlying();

@@ -1,5 +1,6 @@
 package ru.spark108.skyblock.commands.teleport;
 
+import ru.spark108.skyblock.protection.IslandAccess;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -65,7 +66,7 @@ public class VisitCommand {
                         return 0;
                     }
 
-                    if (!team.allowsVisits()) {
+                    if (!IslandAccess.canVisit(player, team)) {
                         source.sendFailure(SkyComponents.DISABLED_VISIT_TEAM);
                         return 0;
                     }
@@ -75,6 +76,10 @@ public class VisitCommand {
                 break;
         }
 
+        if (!IslandAccess.canVisit(player, team)) {
+            source.sendFailure(SkyComponents.DISABLED_VISIT_TEAM);
+            return 0;
+        }
         WorldUtil.teleportToIsland(player, team);
         data.getOrCreateMetaInfo(player).setLastTeleport(SkyMeta.TeleportType.VISIT, level.getGameTime());
         source.sendSuccess(() -> SkyComponents.SUCCESS_VISIT_TEAM.apply(name), true);

@@ -226,7 +226,10 @@ public class WorldUtil {
     }
 
     private static TemplatesConfig.Spawn validPosition(ServerLevel level, Team team) {
+        boolean limited = !team.isSpawn() && ru.spark108.skyblock.protection.IslandAccess.isIsland(level.dimension().location());
+        var area = ru.spark108.skyblock.protection.IslandAccess.bounds(team);
         List<TemplatesConfig.Spawn> spawns = new ArrayList<>(team.getPossibleSpawns());
+        if (limited) spawns.removeIf(point -> !area.contains(point.pos()));
         Random random = new Random();
         while (!spawns.isEmpty()) {
             TemplatesConfig.Spawn spawn = spawns.get(random.nextInt(spawns.size()));
@@ -238,9 +241,11 @@ public class WorldUtil {
         }
 
         SkyBlock.getLogger().info("No valid spawn position found, searching...");
-        TemplatesConfig.Spawn spawn = team.getPossibleSpawns().stream().findAny().orElse(new TemplatesConfig.Spawn(team.getIsland().getCenter(), SpawnDirection.SOUTH));
+        TemplatesConfig.Spawn spawn = team.getPossibleSpawns().stream()
+                .filter(point -> !limited || area.contains(point.pos())).findAny()
+                .orElse(new TemplatesConfig.Spawn(team.getIsland().getCenter(), SpawnDirection.SOUTH));
 
-        return new TemplatesConfig.Spawn(PositionHelper.findPos(spawn.pos(), blockPos -> isValidSpawn(level, blockPos), SpawnConfig.radiusToFindValidSpawn), spawn.direction());
+        return new TemplatesConfig.Spawn(PositionHelper.findPos(spawn.pos(), blockPos -> (!limited || area.contains(blockPos)) && isValidSpawn(level, blockPos), SpawnConfig.radiusToFindValidSpawn), spawn.direction());
     }
 
     public static boolean isValidSpawn(Level level, BlockPos pos) {

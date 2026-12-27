@@ -95,6 +95,8 @@ public class EventListener {
                 .then(SpawnCommand.register())
                 .then(SpawnsCommand.register())
                 .then(TeamCommandBase.register())
+                .then(ru.spark108.skyblock.protection.ProtectionCommands.register())
+                .then(ru.spark108.skyblock.limits.LimitCommands.register())
                 .then(VisitCommand.register()));
         event.getDispatcher().register(Commands.literal("skydev")
                 .requires(PermissionManager.INSTANCE::mayExecuteOpCommand)
@@ -119,6 +121,8 @@ public class EventListener {
                 .then(SpawnCommand.register())
                 .then(SpawnsCommand.register())
                 .then(TeamCommandBase.register())
+                .then(ru.spark108.skyblock.protection.ProtectionCommands.register())
+                .then(ru.spark108.skyblock.limits.LimitCommands.register())
                 .then(VisitCommand.register())
         );
 

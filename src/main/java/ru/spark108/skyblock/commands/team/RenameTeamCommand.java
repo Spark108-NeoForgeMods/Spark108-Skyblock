@@ -1,5 +1,6 @@
 package ru.spark108.skyblock.commands.team;
 
+import ru.spark108.skyblock.protection.IslandAccess;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -47,7 +48,7 @@ public class RenameTeamCommand {
         if (oldName == null) {
             ServerPlayer player = source.getPlayerOrException();
             team = data.getTeamFromPlayer(player);
-            if (team == null) {
+            if (!IslandAccess.manage(player, team)) {
                 source.sendFailure(SkyComponents.ERROR_USER_HAS_NO_TEAM);
                 return false;
             }

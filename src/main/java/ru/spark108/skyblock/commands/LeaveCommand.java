@@ -1,5 +1,7 @@
 package ru.spark108.skyblock.commands;
 
+import ru.spark108.skyblock.protection.IslandAccess;
+import net.minecraft.network.chat.Component;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import ru.spark108.skyblock.config.common.InventoryConfig;
@@ -29,6 +31,10 @@ public class LeaveCommand {
         }
 
         ServerPlayer player = validationResult.player();
+        if (validationResult.team().policy().isOwner(player.getUUID())) {
+            source.sendFailure(Component.literal("Сначала передайте владение участнику или удалите остров."));
+            return 0;
+        }
         switch (SkyblockHooks.onLeave(player, validationResult.team())) {
             case DENY:
                 source.sendFailure(SkyComponents.DENIED_LEAVE_TEAM);

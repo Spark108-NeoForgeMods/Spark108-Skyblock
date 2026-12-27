@@ -1,5 +1,7 @@
 package ru.spark108.skyblock.commands.invitation;
 
+import ru.spark108.skyblock.protection.IslandAccess;
+import net.minecraft.network.chat.Component;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import ru.spark108.skyblock.data.SkyblockSavedData;
@@ -40,6 +42,11 @@ public class InviteCommand {
             return 0;
         }
 
+        if ((!IslandAccess.manage(player, team) && !team.policy().enabled("member_invites"))
+                || team.policy().banned().contains(invitePlayer.getUUID())) {
+            source.sendFailure(Component.literal("Приглашение этого игрока недоступно"));
+            return 0;
+        }
         Team invitedPlayersTeam = data.getTeamFromPlayer(invitePlayer);
         if (invitedPlayersTeam != null) {
             source.sendFailure(SkyComponents.ERROR_PLAYER_HAS_TEAM.apply(invitePlayer.getName().getString()));

@@ -5,5 +5,5 @@
   "minVersion": "0.8",
   "client": [ "CreateWorldScreenMixin", "LivingEntityRendererMixin", "WorldOpenFlowsMixin" ],
   "server": [ ],
-  "mixins": [ "BaseFireBlockMixin", "NetherPortalBlockMixin", "PackRepositoryMixin", "ServerMainMixin", "ServerPlayerMixin" ]
+  "mixins": [ "IslandChunkMixin", "IslandDestroyMixin", "IslandFluidMixin", "IslandBucketMixin", "IslandForceloadMixin", "IslandTicketMixin", "IslandTicketOwner", "IslandPistonMixin", "IslandFireMixin", "BaseFireBlockMixin", "NetherPortalBlockMixin", "PackRepositoryMixin", "ServerMainMixin", "ServerPlayerMixin" ]
 }

@@ -185,15 +185,15 @@ public abstract class SkyblockSavedData extends SavedData {
     @Nonnull
     @Override
     public CompoundTag save(@Nonnull CompoundTag compound, @Nonnull HolderLookup.Provider registries) {
-        return this.writeData(compound, this.metaInfo);
+        return this.writeData(compound, this.metaInfo, null);
     }
 
     public CompoundTag saveForPlayer(UUID recipient) {
         SkyMeta meta = this.metaInfo.get(recipient);
-        return this.writeData(new CompoundTag(), meta == null ? Map.of() : Map.of(recipient, meta));
+        return this.writeData(new CompoundTag(), meta == null ? Map.of() : Map.of(recipient, meta), recipient);
     }
 
-    private CompoundTag writeData(CompoundTag compound, Map<UUID, SkyMeta> metadata) {
+    private CompoundTag writeData(CompoundTag compound, Map<UUID, SkyMeta> metadata, @Nullable UUID viewer) {
         ListTag metaInfoList = new ListTag();
         metadata.forEach((player, meta) -> {
             CompoundTag entryTag = new CompoundTag();
@@ -201,7 +201,7 @@ public abstract class SkyblockSavedData extends SavedData {
             entryTag.put(META, meta.save());
             metaInfoList.add(entryTag);
         });
-        compound.put(ISLANDS, this.registry.saveToList());
+        compound.put(ISLANDS, this.registry.saveToList(viewer));
         compound.put(META_INFO, metaInfoList);
         this.writeWorldSettings(compound);
         return compound;
@@ -254,6 +254,7 @@ public abstract class SkyblockSavedData extends SavedData {
     }
 
     public boolean addPlayerToTeam(Team team, UUID player) {
+        if (team.policy().banned().contains(player)) return false;
         if (team.getLevel() == null) {
             this.restoreTeamDimensions(team);
         }
@@ -518,7 +519,7 @@ public abstract class SkyblockSavedData extends SavedData {
             return false;
         }
 
-        if (meta.getInvites().contains(team.getId())) {
+        if (meta.getInvites().contains(team.getId()) && !team.policy().banned().contains(id)) {
             team.broadcast(SkyComponents.EVENT_ACCEPT_INVITE.apply(GameProfileCache.getName(id)), Style.EMPTY.applyFormat(ChatFormatting.GOLD));
 
             this.addPlayerToTeam(team.getName(), id);

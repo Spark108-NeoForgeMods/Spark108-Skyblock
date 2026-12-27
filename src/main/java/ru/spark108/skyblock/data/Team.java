@@ -1,6 +1,7 @@
 package ru.spark108.skyblock.data;
 
 import ru.spark108.skyblock.SkyBlock;
+import ru.spark108.skyblock.protection.IslandPolicy;
 import ru.spark108.skyblock.commands.invitation.InviteCommand;
 import ru.spark108.skyblock.compat.minemention.MineMentionCompat;
 import ru.spark108.skyblock.config.common.SpawnConfig;
@@ -61,6 +62,15 @@ public class Team {
     public static final ResourceKey<Level> SPAWN_LEVEL_KEY = ResourceKey.create(Registries.DIMENSION, ResourceLocation.fromNamespaceAndPath(SkyBlock.MOD_ID, "spawn"));
 
     private final SkyblockSavedData data;
+    private final IslandPolicy policy = new IslandPolicy();
+
+    public IslandPolicy policy() {
+        return policy;
+    }
+
+    private void membersChanged() {
+        if (!isSpawn()) this.policy.reconcileMembers(this.players);
+    }
     private final Set<UUID> players = new CopyOnWriteArraySet<>();
     private final Set<UUID> joinRequests = new CopyOnWriteArraySet<>();
     private final Set<TemplatesConfig.Spawn> possibleSpawns = new CopyOnWriteArraySet<>();
@@ -180,6 +190,7 @@ public class Team {
     public void setPlayers(Collection<UUID> players) {
         this.players.clear();
         this.players.addAll(players);
+        this.membersChanged();
         players.forEach(this::updateMentions);
         this.updateLastChanged();
     }
@@ -255,8 +266,10 @@ public class Team {
     }
 
     public boolean addPlayer(UUID player) {
+        if (this.policy.banned().contains(player)) return false;
         boolean added = this.players.add(player);
         if (added) {
+            this.membersChanged();
             this.data.restoreTeamDimensions(this);
             this.updateMentions(player);
             if (!this.isSpawn()) {
@@ -273,7 +286,9 @@ public class Team {
     }
 
     public boolean addPlayers(Collection<UUID> players) {
+        if (!Collections.disjoint(this.policy.banned(), players)) return false;
         boolean added = this.players.addAll(players);
+        this.membersChanged();
         if (added) {
             for (UUID id : players) {
                 this.data.getOrCreateMetaInfo(id).setTeamId(this.teamId);
@@ -291,6 +306,7 @@ public class Team {
 
     public boolean removePlayer(UUID player) {
         boolean removed = this.players.remove(player);
+        this.membersChanged();
         this.updateMentions(player);
         if (removed) {
             this.data.getOrCreateMetaInfo(player).addPreviousTeamId(this.teamId);
@@ -309,6 +325,7 @@ public class Team {
                 this.data.getOrCreateMetaInfo(id).addPreviousTeamId(this.teamId);
             }
         }
+        this.membersChanged();
         this.updateLastChanged();
     }
 
@@ -457,9 +474,14 @@ public class Team {
 
     @Nonnull
     public CompoundTag serializeNBT() {
+        return serializeNBT(null);
+    }
+
+    public CompoundTag serializeNBT(@Nullable UUID viewer) {
         CompoundTag nbt = new CompoundTag();
 
         nbt.putUUID(TEAM_ID, this.teamId);
+        if (!isSpawn()) nbt.put("protection", this.policy.save(viewer));
         nbt.put(ISLAND, this.island.toTag());
         nbt.putString(NAME, this.name != null ? this.name : "");
         nbt.putBoolean(VISITS, this.allowVisits);
@@ -534,6 +556,8 @@ public class Team {
         for (Tag player : players) {
             this.players.add(((CompoundTag) player).getUUID(PLAYER));
         }
+
+        if (!isSpawn()) this.policy.load(nbt.getCompound("protection"), this.players);
 
         ListTag spawns = nbt.getList(SPAWNS, Tag.TAG_COMPOUND);
         this.possibleSpawns.clear();

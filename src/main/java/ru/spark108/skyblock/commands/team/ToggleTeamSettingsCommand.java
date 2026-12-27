@@ -1,5 +1,7 @@
 package ru.spark108.skyblock.commands.team;
 
+import ru.spark108.skyblock.protection.IslandAccess;
+import net.minecraft.network.chat.Component;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -37,7 +39,7 @@ public class ToggleTeamSettingsCommand {
             return 0;
         }
 
-        boolean enabled = validationResult.team().allowsVisits();
+        boolean enabled = !validationResult.team().allowsVisits();
         return ToggleTeamSettingsCommand.toggleAllowVisit(source, enabled, validationResult);
     }
 
@@ -50,6 +52,10 @@ public class ToggleTeamSettingsCommand {
             return 0;
         }
 
+        if (!IslandAccess.manage(validationResult.player(), validationResult.team())) {
+            source.sendFailure(Component.literal("Требуются права владельца острова"));
+            return 0;
+        }
         Pair<SkyblockManageTeamEvent.Result, Boolean> result = SkyblockHooks.onToggleVisits(validationResult.player(), validationResult.team(), enabled);
         if (result.getLeft() == SkyblockManageTeamEvent.Result.DENY) {
             source.sendFailure(SkyComponents.DENIED_TOGGLE_VISITS.apply(enabled ? SkyComponents.ARGUMENT_ENABLE : SkyComponents.ARGUMENT_DISABLE));
@@ -68,7 +74,7 @@ public class ToggleTeamSettingsCommand {
             return 0;
         }
 
-        boolean enabled = validationResult.team().allowsVisits();
+        boolean enabled = !validationResult.team().allowsJoinRequests();
         return ToggleTeamSettingsCommand.toggleAllowRequest(source, enabled, validationResult);
     }
 
@@ -81,6 +87,10 @@ public class ToggleTeamSettingsCommand {
             return 0;
         }
 
+        if (!IslandAccess.manage(validationResult.player(), validationResult.team())) {
+            source.sendFailure(Component.literal("Требуются права владельца острова"));
+            return 0;
+        }
         Pair<SkyblockManageTeamEvent.Result, Boolean> result = SkyblockHooks.onToggleRequests(validationResult.player(), validationResult.team(), enabled);
         if (result.getLeft() == SkyblockManageTeamEvent.Result.DENY) {
             source.sendFailure(SkyComponents.DENIED_TOGGLE_REQUEST.apply(enabled ? SkyComponents.ARGUMENT_ENABLE : SkyComponents.ARGUMENT_DISABLE));

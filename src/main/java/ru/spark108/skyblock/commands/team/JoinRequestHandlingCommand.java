@@ -1,5 +1,7 @@
 package ru.spark108.skyblock.commands.team;
 
+import ru.spark108.skyblock.protection.IslandAccess;
+import net.minecraft.network.chat.Component;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import ru.spark108.skyblock.commands.Suggestions;
@@ -98,6 +100,11 @@ public class JoinRequestHandlingCommand {
             return null;
         }
 
+        if (!IslandAccess.manage(result.player(), result.team()) || !result.team().getJoinRequests().contains(player.getUUID())
+                || result.team().policy().banned().contains(player.getUUID())) {
+            source.sendFailure(Component.literal("Нет прав или действующей заявки на вступление"));
+            return null;
+        }
         if (result.data().hasPlayerTeam(player)) {
             source.sendFailure(SkyComponents.ERROR_PLAYER_HAS_TEAM.apply(player.getDisplayName().toString()));
             result.team().removeJoinRequest(player);

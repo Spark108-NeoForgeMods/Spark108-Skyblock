@@ -35,6 +35,11 @@ public final class SafeIslandDeletion {
     static void enqueue(MinecraftServer server, SkyblockSavedData data, Team team,
             Set<ResourceKey<Level>> dimensions, @Nullable ServerPlayer requester) {
         relocatePlayers(server, data, dimensions, team.getPlayers(), true);
+        for (ResourceKey<Level> key : dimensions) {
+            ru.spark108.skyblock.compat.opac.OpacCompat.clearIsland(server, key);
+            ServerLevel level = server.getLevel(key);
+            if (level != null) ru.spark108.skyblock.protection.IslandForcing.prune(level, true);
+        }
         if (!dimensions.isEmpty() || requester != null) {
             PENDING.put(team.getId(), new PendingDeletion(
                     requester == null ? null : requester.getUUID(), team.getName(),

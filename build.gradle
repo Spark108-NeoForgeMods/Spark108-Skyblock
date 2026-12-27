@@ -4,13 +4,21 @@ plugins {
 }
 
 group = 'ru.spark108.skyblock'
-version = '1.0.0'
+version = '1.1.0'
 base.archivesName = 'Spark108-Skyblock-neoforge-1.21.1'
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 java.withSourcesJar()
 
 repositories {
     mavenCentral()
+    maven {
+        url = 'https://maven.blamejared.com'
+        content { includeGroup 'info.journeymap' }
+    }
+    maven {
+        url = 'https://chocolateminecraft.com/maven/'
+        content { includeGroup 'xaero.pac' }
+    }
     maven {
         url = 'https://maven.moddingx.org/release'
         content { includeGroup 'org.moddingx' }
@@ -86,6 +94,9 @@ neoForge {
 }
 
 dependencies {
+    compileOnly('net.luckperms:api:5.4') { transitive = false }
+    compileOnly('info.journeymap:journeymap-api-neoforge:2.0.0-1.21.1') { transitive = false }
+    compileOnly('xaero.pac:open-parties-and-claims-neoforge-1.21.1:0.31.6') { transitive = false }
     def libx = 'org.moddingx:LibX:1.21.1-6.0.15'
     annotationProcessor libx
     implementation(libx) { transitive = false }

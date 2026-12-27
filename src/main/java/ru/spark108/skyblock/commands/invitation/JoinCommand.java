@@ -32,6 +32,10 @@ public class JoinCommand {
         ServerPlayer player = validationResult.player();
         Team team = validationResult.team();
 
+        if (team.policy().banned().contains(player.getUUID())) {
+            source.sendFailure(net.minecraft.network.chat.Component.literal("Вступление на этот остров запрещено"));
+            return 0;
+        }
         if (validationResult.data().hasPlayerTeam(player)) {
             source.sendFailure(SkyComponents.ERROR_USER_HAS_TEAM);
             return 0;

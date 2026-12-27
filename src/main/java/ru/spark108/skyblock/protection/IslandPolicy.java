@@ -1,0 +1,167 @@
+package ru.spark108.skyblock.protection;
+
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtUtils;
+import net.minecraft.nbt.Tag;
+import ru.spark108.skyblock.config.common.BorderConfig;
+import ru.spark108.skyblock.config.common.ProtectionConfig;
+
+import javax.annotation.Nullable;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+
+public final class IslandPolicy {
+    public static final List<String> FLAGS = List.of(
+            "pvp", "explosions", "mob_griefing", "fire_spread", "hostile_spawns", "peaceful_spawns",
+            "guest_doors", "guest_controls", "guest_pickup", "guest_drop", "guest_flight",
+            "trusted_build", "trusted_containers", "trusted_machines", "trusted_entities",
+            "trusted_buckets", "trusted_pickup", "trusted_drop", "member_invites");
+
+    private final Set<UUID> trusted = new LinkedHashSet<>();
+    private final Set<UUID> banned = new LinkedHashSet<>();
+    private final Set<String> flags = new HashSet<>(ProtectionConfig.defaults);
+    private UUID owner;
+    private int purchasedRadius;
+    private int permissionRadius;
+    private int adminRadius;
+    private int radius = BorderConfig.defaultRadius;
+    private int previousRadius;
+    private long graceUntil;
+
+    @Nullable public UUID owner() { return owner; }
+    public boolean isOwner(UUID player) { return player != null && player.equals(owner); }
+    public Set<UUID> trusted() { return Collections.unmodifiableSet(trusted); }
+    public Set<UUID> banned() { return Collections.unmodifiableSet(banned); }
+    public boolean enabled(String key) { return flags.contains(key); }
+    public int radius() { return radius; }
+    public int purchasedRadius() { return purchasedRadius; }
+    public int permissionRadius() { return permissionRadius; }
+    public int adminRadius() { return adminRadius; }
+    public long graceUntil() { return graceUntil; }
+    public int travelRadius(long now) { return graceUntil > now ? previousRadius : radius; }
+
+    public void reconcileMembers(Set<UUID> members) {
+        trusted.removeAll(members);
+        banned.removeAll(members);
+        if (owner == null || !members.contains(owner)) {
+            transfer(members.stream().findFirst().orElse(null));
+        }
+    }
+
+    void transfer(@Nullable UUID next) {
+        if (!Objects.equals(next, owner)) {
+            owner = next;
+            permissionRadius = 0;
+            recalculate(System.currentTimeMillis());
+        }
+    }
+
+    boolean changeAccess(String action, UUID player) {
+        if (isOwner(player)) return false;
+        return switch (action) {
+            case "ban" -> { trusted.remove(player); yield banned.add(player); }
+            case "unban" -> banned.remove(player);
+            case "trust" -> !banned.contains(player) && trusted.add(player);
+            case "untrust" -> trusted.remove(player);
+            default -> false;
+        };
+    }
+
+    boolean toggle(String key) {
+        if (!FLAGS.contains(key)) return false;
+        if (!flags.add(key)) flags.remove(key);
+        return true;
+    }
+
+    boolean updatePermission(int value, long now) {
+        boolean changed = permissionRadius != value;
+        permissionRadius = value;
+        return recalculate(now) || changed;
+    }
+
+    void overrideRadius(int value) {
+        if (value < -1 || value > IslandBounds.MAX_RADIUS) throw new IllegalArgumentException("Invalid radius");
+        adminRadius = value;
+        recalculate(System.currentTimeMillis());
+    }
+
+    void purchase(int value) {
+        if (value <= purchasedRadius || value > IslandBounds.MAX_RADIUS) throw new IllegalArgumentException("Invalid upgrade");
+        purchasedRadius = value;
+        recalculate(System.currentTimeMillis());
+    }
+
+    boolean recalculate(long now) {
+        int next = adminRadius != 0 ? adminRadius : permissionRadius == -1 ? -1
+                : Math.max(BorderConfig.defaultRadius, Math.max(purchasedRadius, permissionRadius));
+        boolean expired = graceUntil != 0 && graceUntil <= now;
+        if (expired) endGrace();
+        if (next == radius) return expired;
+        if (next == -1 || (graceUntil > now && previousRadius != -1 && next >= previousRadius)) {
+            endGrace();
+        } else if ((radius == -1 || next < radius) && graceUntil == 0 && BorderConfig.downgradeGracePeriodDays > 0) {
+            previousRadius = radius;
+            graceUntil = now + TimeUnit.DAYS.toMillis(BorderConfig.downgradeGracePeriodDays);
+        }
+        radius = next;
+        return true;
+    }
+
+    private void endGrace() {
+        previousRadius = 0;
+        graceUntil = 0;
+    }
+
+    public CompoundTag save(@Nullable UUID viewer) {
+        CompoundTag tag = new CompoundTag();
+        if (owner != null) tag.putUUID("owner", owner);
+        tag.putInt("radius", radius);
+        tag.putInt("purchased", purchasedRadius);
+        tag.putInt("previous", previousRadius);
+        tag.putLong("grace_until", graceUntil);
+        if (viewer == null) {
+            tag.putInt("permission", permissionRadius);
+            tag.putInt("admin", adminRadius);
+        }
+        CompoundTag settings = new CompoundTag();
+        for (String key : FLAGS) settings.putBoolean(key, enabled(key));
+        tag.put("flags", settings);
+        tag.put("trusted", ids(trusted, viewer));
+        tag.put("banned", ids(banned, viewer));
+        return tag;
+    }
+
+    private ListTag ids(Set<UUID> players, @Nullable UUID viewer) {
+        ListTag result = new ListTag();
+        for (UUID id : players) {
+            if (viewer == null || isOwner(viewer) || viewer.equals(id)) result.add(NbtUtils.createUUID(id));
+        }
+        return result;
+    }
+
+    public void load(CompoundTag tag, Set<UUID> members) {
+        owner = tag.hasUUID("owner") ? tag.getUUID("owner") : null;
+        purchasedRadius = Math.clamp(tag.getInt("purchased"), 0, IslandBounds.MAX_RADIUS);
+        permissionRadius = Math.clamp(tag.getInt("permission"), -1, IslandBounds.MAX_RADIUS);
+        adminRadius = Math.clamp(tag.getInt("admin"), -1, IslandBounds.MAX_RADIUS);
+        int saved = tag.getInt("radius");
+        radius = saved == -1 || saved > 0 && saved <= IslandBounds.MAX_RADIUS ? saved : BorderConfig.defaultRadius;
+        previousRadius = tag.getInt("previous");
+        graceUntil = tag.getLong("grace_until");
+        if (previousRadius != -1 && (previousRadius <= radius || previousRadius > IslandBounds.MAX_RADIUS)) endGrace();
+        CompoundTag settings = tag.getCompound("flags");
+        for (String key : FLAGS) {
+            if (settings.contains(key)) {
+                if (settings.getBoolean(key)) flags.add(key);
+                else flags.remove(key);
+            }
+        }
+        trusted.clear();
+        banned.clear();
+        for (Tag id : tag.getList("trusted", Tag.TAG_INT_ARRAY)) trusted.add(NbtUtils.loadUUID(id));
+        for (Tag id : tag.getList("banned", Tag.TAG_INT_ARRAY)) banned.add(NbtUtils.loadUUID(id));
+        trusted.removeAll(banned);
+        reconcileMembers(members);
+    }
+}
