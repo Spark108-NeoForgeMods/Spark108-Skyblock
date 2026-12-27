@@ -96,6 +96,7 @@ public class EventListener {
                 .then(SpawnsCommand.register())
                 .then(TeamCommandBase.register())
                 .then(ru.spark108.skyblock.protection.ProtectionCommands.register())
+                .then(ru.spark108.skyblock.world.WorldCommands.register())
                 .then(ru.spark108.skyblock.limits.LimitCommands.register())
                 .then(VisitCommand.register()));
         event.getDispatcher().register(Commands.literal("skydev")
@@ -122,6 +123,7 @@ public class EventListener {
                 .then(SpawnsCommand.register())
                 .then(TeamCommandBase.register())
                 .then(ru.spark108.skyblock.protection.ProtectionCommands.register())
+                .then(ru.spark108.skyblock.world.WorldCommands.register())
                 .then(ru.spark108.skyblock.limits.LimitCommands.register())
                 .then(VisitCommand.register())
         );

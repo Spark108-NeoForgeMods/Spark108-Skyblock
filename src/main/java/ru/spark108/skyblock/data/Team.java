@@ -9,6 +9,8 @@ import ru.spark108.skyblock.config.common.TemplatesConfig;
 import ru.spark108.skyblock.util.SkyComponents;
 import ru.spark108.skyblock.util.WorldUtil;
 import ru.spark108.skyblock.world.IslandPos;
+import ru.spark108.skyblock.world.IslandWorldSettings;
+import ru.spark108.skyblock.protection.IslandAccess;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
@@ -63,6 +65,20 @@ public class Team {
 
     private final SkyblockSavedData data;
     private final IslandPolicy policy = new IslandPolicy();
+    private final Map<ResourceLocation, IslandWorldSettings> worlds = new ConcurrentHashMap<>();
+
+    public IslandWorldSettings worldSettings(ResourceLocation dimension) {
+        return worlds.getOrDefault(dimension, IslandWorldSettings.DEFAULT);
+    }
+
+    public void setWorldSettings(ResourceLocation dimension, IslandWorldSettings settings) {
+        if (isSpawn() || !teamId.equals(IslandAccess.islandId(dimension))) {
+            throw new IllegalArgumentException("Dimension does not belong to this island");
+        }
+        if (settings.equals(IslandWorldSettings.DEFAULT)) worlds.remove(dimension);
+        else worlds.put(dimension, settings);
+        updateLastChanged();
+    }
 
     public IslandPolicy policy() {
         return policy;
@@ -482,6 +498,11 @@ public class Team {
 
         nbt.putUUID(TEAM_ID, this.teamId);
         if (!isSpawn()) nbt.put("protection", this.policy.save(viewer));
+        if (!worlds.isEmpty()) {
+            CompoundTag settings = new CompoundTag();
+            worlds.forEach((key, value) -> settings.put(key.toString(), value.save()));
+            nbt.put("world_settings", settings);
+        }
         nbt.put(ISLAND, this.island.toTag());
         nbt.putString(NAME, this.name != null ? this.name : "");
         nbt.putBoolean(VISITS, this.allowVisits);
@@ -558,6 +579,14 @@ public class Team {
         }
 
         if (!isSpawn()) this.policy.load(nbt.getCompound("protection"), this.players);
+        worlds.clear();
+        CompoundTag settings = nbt.getCompound("world_settings");
+        for (String id : settings.getAllKeys()) {
+            ResourceLocation key = ResourceLocation.tryParse(id);
+            if (!isSpawn() && key != null && teamId.equals(IslandAccess.islandId(key))) {
+                worlds.put(key, IslandWorldSettings.load(settings.getCompound(id)));
+            }
+        }
 
         ListTag spawns = nbt.getList(SPAWNS, Tag.TAG_COMPOUND);
         this.possibleSpawns.clear();

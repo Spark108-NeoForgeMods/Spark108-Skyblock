@@ -2,9 +2,11 @@ package ru.spark108.skyblock.data;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 import ru.spark108.skyblock.config.common.WorldConfig;
 import ru.spark108.skyblock.world.IslandPos;
+import ru.spark108.skyblock.world.IslandWorldSettings;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -38,6 +40,25 @@ class SkyblockSavedDataTest {
         assertEquals(first.getTeamOverworldLevelKey(), first.getTeamLevelKey());
         assertNotEquals(first.getTeamLevelKey(), second.getTeamLevelKey());
         assertEquals("spark108_skyblock:spawn", spawn.getTeamLevelKey().location().toString());
+    }
+
+    @Test
+    void personalWorldOverridesStayWithinTheirDimensionAndSurviveClientSync() {
+        var data = SkyblockSavedData.load(new CompoundTag(), true);
+        Team first = add(data, "A", UUID.randomUUID());
+        Team second = add(data, "B", UUID.randomUUID());
+        var key = first.getTeamLevelKey().location();
+        var other = second.getTeamLevelKey().location();
+        var settings = new IslandWorldSettings(18000, "clear", ResourceLocation.parse("minecraft:desert"));
+        first.setWorldSettings(key, settings);
+        assertEquals(IslandWorldSettings.DEFAULT, first.worldSettings(first.getTeamNetherLevelKey().location()));
+        assertEquals(IslandWorldSettings.DEFAULT, second.worldSettings(other));
+        assertThrows(IllegalArgumentException.class, () -> first.setWorldSettings(other, settings));
+        assertThrows(IllegalArgumentException.class, () -> first.setWorldSettings(Team.SPAWN_LEVEL_KEY.location(), settings));
+        assertEquals(settings, Team.create(data, first.serializeNBT()).worldSettings(key));
+        assertEquals(settings, Team.create(data, first.serializeNBT(UUID.randomUUID())).worldSettings(key));
+        first.setWorldSettings(key, IslandWorldSettings.DEFAULT);
+        assertFalse(first.serializeNBT().contains("world_settings"));
     }
 
     @Test
