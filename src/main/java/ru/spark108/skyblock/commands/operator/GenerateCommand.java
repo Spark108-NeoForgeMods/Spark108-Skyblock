@@ -1,0 +1,111 @@
+package ru.spark108.skyblock.commands.operator;
+
+import com.mojang.brigadier.arguments.BoolArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.ArgumentBuilder;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import ru.spark108.skyblock.commands.Suggestions;
+import ru.spark108.skyblock.data.SkyblockSavedData;
+import ru.spark108.skyblock.permissions.PermissionManager;
+import ru.spark108.skyblock.template.ConfiguredTemplate;
+import ru.spark108.skyblock.template.TemplateLoader;
+import ru.spark108.skyblock.util.RandomUtility;
+import ru.spark108.skyblock.util.SkyComponents;
+import ru.spark108.skyblock.util.SkyPaths;
+import ru.spark108.skyblock.util.TemplateUtil;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+import org.moddingx.libx.command.CommandUtil;
+
+import java.io.IOException;
+
+public class GenerateCommand {
+
+    public static ArgumentBuilder<CommandSourceStack, ?> register() {
+        return Commands.literal("generate").requires(PermissionManager.INSTANCE::mayExecuteOpCommand)
+                .then(Commands.literal("template")
+                        .then(Commands.argument("template", StringArgumentType.string()).suggests(Suggestions.TEMPLATES)
+                                .executes(GenerateCommand::generateTemplate)
+                                .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                                        .executes(GenerateCommand::generateTemplate)
+                                        .then(Commands.argument("border", BoolArgumentType.bool())
+                                                .executes(GenerateCommand::generateTemplate)
+                                                .then(Commands.argument("spreads", BoolArgumentType.bool())
+                                                        .executes(GenerateCommand::generateTemplate))))))
+                .then(Commands.literal("spread")
+                        .then(Commands.argument("file", StringArgumentType.string()).suggests(Suggestions.SPREADS)
+                                .executes(GenerateCommand::generateSpread)
+                                .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                                        .executes(GenerateCommand::generateSpread))));
+    }
+
+    private static int generateTemplate(CommandContext<CommandSourceStack> context) {
+        String template = StringArgumentType.getString(context, "template");
+        BlockPos pos = BlockPos.containing(context.getSource().getPosition());
+        boolean border = CommandUtil.getArgumentOrDefault(context, "border", Boolean.class, false);
+        boolean spreads = CommandUtil.getArgumentOrDefault(context, "spreads", Boolean.class, false);
+        try {
+            pos = BlockPosArgument.getBlockPos(context, "pos");
+        } catch (IllegalArgumentException ignored) {}
+
+        ServerLevel level = context.getSource().getLevel();
+        ConfiguredTemplate configuredTemplate = TemplateLoader.getConfiguredTemplate(template);
+
+
+        if (configuredTemplate == null) {
+            context.getSource().sendFailure(SkyComponents.COMMAND_GENERATED_FAIL);
+            return 0;
+        }
+
+        if (spreads) {
+            configuredTemplate.placeInWorld(level, pos, TemplateUtil.STRUCTURE_PLACE_SETTINGS, level.random, Block.UPDATE_CLIENTS);
+        } else {
+            configuredTemplate.getTemplate().placeInWorld(level, pos, pos, TemplateUtil.STRUCTURE_PLACE_SETTINGS, level.random, Block.UPDATE_CLIENTS);
+        }
+
+        if (border) {
+            SkyblockSavedData.surround(level, pos, configuredTemplate);
+        }
+
+        GenerateCommand.showLocationResult(context.getSource(), template, pos);
+        return 1;
+    }
+
+    private static int generateSpread(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        String file = StringArgumentType.getString(context, "file");
+        BlockPos pos = BlockPos.containing(context.getSource().getPosition());
+        try {
+            pos = BlockPosArgument.getBlockPos(context, "pos");
+        } catch (IllegalArgumentException ignored) {}
+
+        CompoundTag nbt;
+        try {
+            nbt = TemplateUtil.readTemplate(SkyPaths.SPREADS_DIR.resolve(file));
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+
+        StructureTemplate template = new StructureTemplate();
+        template.load(BuiltInRegistries.BLOCK.asLookup(), nbt);
+
+        ServerLevel level = context.getSource().getLevel();
+        template.placeInWorld(level, pos, pos, TemplateUtil.STRUCTURE_PLACE_SETTINGS, level.random, Block.UPDATE_CLIENTS);
+        showLocationResult(context.getSource(), file, pos);
+
+        return 1;
+    }
+
+    private static void showLocationResult(CommandSourceStack source, String structureName, BlockPos generatedAt) {
+        Component coords = RandomUtility.getFormattedPos(generatedAt);
+        source.sendSuccess(() -> SkyComponents.COMMAND_GENERATED_SUCCESS.apply(structureName, coords), true);
+    }
+}

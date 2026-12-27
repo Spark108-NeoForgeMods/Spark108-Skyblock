@@ -1,0 +1,63 @@
+modLoader="javafml"
+loaderVersion = "[4,)"
+license = "Apache-2.0"
+issueTrackerURL = "https://github.com/Spark108-NeoForgeMods/Spark108-Skyblock/issues"
+
+[[mods]]
+modId = "spark108_skyblock"
+version = "${version}"
+displayName="[Spark108] SkyBlock"
+displayURL = "https://github.com/Spark108-NeoForgeMods/Spark108-Skyblock"
+authors="MelanX, Spark108"
+description='''
+Создание островов по шаблонам и управление командами в мирах Skyblock.
+'''
+
+[[dependencies.spark108_skyblock]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1.248,21.2)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.spark108_skyblock]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1]"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.spark108_skyblock]]
+modId = "libx"
+type = "required"
+versionRange = "[1.21.1-6.0.9,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.spark108_skyblock]]
+modId = "minemention"
+type = "optional"
+versionRange = "[1.21.1,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.spark108_skyblock]]
+modId = "spark108_skyblockgui"
+type = "optional"
+versionRange = "[1.1.1,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.spark108_skyblock]]
+modId = "infiniverse"
+type = "optional"
+versionRange = "[2.0.1.0]"
+ordering = "AFTER"
+side = "BOTH"
+
+[[mixins]]
+config = "spark108_skyblock.mixins.json"
+
+[[mixins]]
+config = "spark108_skyblock.infiniverse.mixins.json"
+requiredMods = ["infiniverse"]

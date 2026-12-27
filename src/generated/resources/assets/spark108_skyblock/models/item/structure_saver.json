@@ -1,0 +1,26 @@
+{
+  "parent": "minecraft:item/generated",
+  "overrides": [
+    {
+      "model": "spark108_skyblock:item/structure_saver",
+      "predicate": {
+        "spark108_skyblock:structure_saver_type": 0.0
+      }
+    },
+    {
+      "model": "spark108_skyblock:item/structure_saver_01",
+      "predicate": {
+        "spark108_skyblock:structure_saver_type": 1.0
+      }
+    },
+    {
+      "model": "spark108_skyblock:item/structure_saver_02",
+      "predicate": {
+        "spark108_skyblock:structure_saver_type": 2.0
+      }
+    }
+  ],
+  "textures": {
+    "layer0": "spark108_skyblock:item/structure_saver"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "spark108_skyblock:item/structure_saver_02"
+  }
+}

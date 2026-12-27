@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "compatibilityLevel": "JAVA_21",
+  "package": "ru.spark108.skyblock.mixin",
+  "minVersion": "0.8",
+  "mixins": ["DimensionManagerAccessor"]
+}

@@ -1,0 +1,90 @@
+package ru.spark108.skyblock.commands.helper;
+
+import com.mojang.authlib.GameProfile;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.ArgumentBuilder;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import ru.spark108.skyblock.commands.Suggestions;
+import ru.spark108.skyblock.data.SkyblockSavedData;
+import ru.spark108.skyblock.data.Team;
+import ru.spark108.skyblock.util.CommandUtil;
+import ru.spark108.skyblock.util.SkyComponents;
+import ru.spark108.skyblock.util.WorldUtil;
+import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.players.GameProfileCache;
+import net.minecraft.util.StringUtil;
+
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+
+public class ListCommand {
+
+    public static ArgumentBuilder<CommandSourceStack, ?> register() {
+        // Lists all teams
+        return Commands.literal("list")
+                .executes(context -> listTeams(context.getSource()))
+                // Lists all members in team
+                .then(Commands.argument("team", StringArgumentType.string()).suggests(Suggestions.ALL_TEAMS)
+                        .executes(context -> listPlayers(context.getSource(), StringArgumentType.getString(context, "team"))));
+    }
+
+    private static int listTeams(CommandSourceStack source) throws CommandSyntaxException {
+        WorldUtil.checkSkyblock(source);
+        ServerLevel level = source.getLevel();
+        SkyblockSavedData data = SkyblockSavedData.get(level);
+
+        List<Team> teams = data.getTeams().stream().sorted(Comparator.comparing(Team::getName)).filter(team -> !team.getName().equalsIgnoreCase("spawn")).toList();
+        MutableComponent info = SkyComponents.INFO_TEAMS.apply(
+                teams.size(),
+                teams.stream().filter(Team::isEmpty).count());
+        info.withStyle(ChatFormatting.GOLD);
+        source.sendSuccess(() -> info, false);
+
+        for (Team team : teams) {
+            if (!team.isSpawn()) {
+                MutableComponent list = (Component.literal("- " + team.getName()));
+                if (team.isEmpty()) {
+                    list.append(" (");
+                    list.append(SkyComponents.ARGUMENT_EMPTY);
+                    list.append(")");
+                    list.withStyle(ChatFormatting.RED);
+                } else {
+                    list.withStyle(ChatFormatting.GREEN);
+                }
+
+                source.sendSuccess(() -> list, false);
+            }
+        }
+
+        return 1;
+    }
+
+    private static int listPlayers(CommandSourceStack source, String teamName) throws CommandSyntaxException {
+        CommandUtil.ValidationResult validationResult = CommandUtil.validateTeamExistence(source, teamName);
+        if (validationResult == null) {
+            return 0;
+        }
+
+        Team team = validationResult.team();
+        GameProfileCache profileCache = source.getServer().getProfileCache();
+        assert profileCache != null;
+        source.sendSuccess(() -> SkyComponents.INFO_TEAM_DETAILED.apply(team.getName(), team.getPlayers().size()), false);
+        team.getPlayers().forEach(id -> {
+            Optional<GameProfile> profile = profileCache.get(id);
+            if (profile.isPresent()) {
+                String name = profile.get().getName();
+                if (!StringUtil.isNullOrEmpty(name)) {
+                    source.sendSuccess(() -> Component.literal("- " + name), false);
+                }
+            }
+        });
+
+        return 1;
+    }
+}

@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "compatibilityLevel": "JAVA_21",
+  "package": "ru.spark108.skyblock.mixin",
+  "minVersion": "0.8",
+  "client": [ "CreateWorldScreenMixin", "LivingEntityRendererMixin", "WorldOpenFlowsMixin" ],
+  "server": [ ],
+  "mixins": [ "BaseFireBlockMixin", "NetherPortalBlockMixin", "PackRepositoryMixin", "ServerMainMixin", "ServerPlayerMixin" ]
+}

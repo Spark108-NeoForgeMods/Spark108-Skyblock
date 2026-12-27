@@ -1,0 +1,62 @@
+name: Bug Report (Manual Mode)
+description: Report an issue with supported versions of [Spark108] SkyBlock
+labels: [ bug ]
+body:
+  - type: dropdown
+    id: mc-version
+    attributes:
+      label: Minecraft version
+      options:
+        - 1.21.1
+    validations:
+      required: true
+  - type: input
+    id: libx-version
+    attributes:
+      label: LibX version
+      placeholder: eg. 1.21.1-6.0.0
+    validations:
+      required: true
+  - type: input
+    id: mod-version
+    attributes:
+      label: "[Spark108] SkyBlock version"
+      placeholder: eg. 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: neoforge-version
+    attributes:
+      label: NeoForge version
+      placeholder: eg. 21.1.0
+    validations:
+      required: true
+  - type: input
+    id: log-file
+    attributes:
+      label: The latest.log file
+      description: |
+        Please use a paste site such as [gist](https://gist.github.com/) / [pastebin](https://pastebin.com/) / etc.
+        For more information, see https://git.io/mclogs
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Issue description
+      placeholder: A description of the issue.
+    validations:
+      required: true
+  - type: textarea
+    id: steps-to-reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. First step
+        2. Second step
+        3. etc...
+  - type: textarea
+    id: additional-information
+    attributes:
+      label: Other information
+      description: Any other relevant information that is related to this issue, such as modpacks, other mods and their versions.

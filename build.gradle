@@ -1,0 +1,132 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.141'
+}
+
+group = 'ru.spark108.skyblock'
+version = '1.0.0'
+base.archivesName = 'Spark108-Skyblock-neoforge-1.21.1'
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+java.withSourcesJar()
+
+repositories {
+    mavenCentral()
+    maven {
+        url = 'https://maven.moddingx.org/release'
+        content { includeGroup 'org.moddingx' }
+    }
+    maven {
+        url = 'https://maven.melanx.de/release'
+        content { includeGroup 'io.github.noeppi_noeppi.mods' }
+    }
+    maven {
+        url = 'https://maven.teamresourceful.com/repository/maven-public/'
+        content {
+            includeGroupByRegex 'earth[.]terrarium[.].*'
+            includeGroup 'com.teamresourceful.resourcefullib'
+        }
+    }
+    maven {
+        url = 'https://maven.commoble.net/releases/'
+        content { includeGroup 'net.commoble.infiniverse' }
+    }
+    maven {
+        url = 'https://maven.theillusivec4.top/'
+        content { includeGroup 'top.theillusivec4.curios' }
+    }
+}
+
+// NeoForge loads ICoreMod providers before game classes, in a separate module.
+def transformerClasses = 'ru/spark108/skyblock/coremods/**'
+def transformerService = 'META-INF/services/net.neoforged.neoforgespi.coremod.ICoreMod'
+sourceSets {
+    main {
+        java.exclude transformerClasses
+        resources.srcDir 'src/generated/resources'
+        resources.exclude transformerService
+    }
+    coremods {
+        java.srcDirs = ['src/main/java']
+        java.include transformerClasses
+        resources.srcDirs = ['src/main/resources']
+        resources.include transformerService
+    }
+}
+
+def coremodsJar = tasks.register('coremodsJar', Jar) {
+    archiveFileName = 'spark108-skyblock-coremods.jar'
+    destinationDirectory = layout.buildDirectory.dir('embedded')
+    from sourceSets.coremods.output
+    manifest.attributes('FMLModType': 'LIBRARY',
+                        'Automatic-Module-Name': 'ru.spark108.skyblock.coremods',
+                        'Specification-Title': '[Spark108] SkyBlock',
+                        'Specification-Vendor': 'Spark108')
+}
+
+tasks.named('sourcesJar') {
+    from sourceSets.coremods.allSource
+}
+
+neoForge {
+    version = providers.gradleProperty('neo_version').getOrElse('21.1.248')
+    accessTransformers.from('src/main/resources/META-INF/accesstransformer.cfg')
+    mods {
+        spark108_skyblock { sourceSet sourceSets.main }
+    }
+    runs {
+        client { client() }
+        server { server() }
+        data {
+            data()
+            programArguments.addAll '--mod', 'spark108_skyblock', '--all',
+                    '--output', file('src/generated/resources').absolutePath,
+                    '--existing', file('src/main/resources').absolutePath
+        }
+    }
+}
+
+dependencies {
+    def libx = 'org.moddingx:LibX:1.21.1-6.0.15'
+    annotationProcessor libx
+    implementation(libx) { transitive = false }
+    implementation('net.commoble.infiniverse:infiniverse-1.21:2.0.1.0') { transitive = false }
+    compileOnly('top.theillusivec4.curios:curios-neoforge:9.2.2+1.21.1') { transitive = false }
+    compileOnly('com.teamresourceful.resourcefullib:resourcefullib-neoforge-1.21:3.0.12') { transitive = false }
+    compileOnly('earth.terrarium.heracles:heracles-neoforge-1.21.1:2.0.3') { transitive = false }
+    compileOnly('earth.terrarium.olympus:olympus-neoforge-1.21:1.0.19') { transitive = false }
+    compileOnly('earth.terrarium.cadmus:cadmus-neoforge-1.21:2.0.0') { transitive = false }
+    compileOnly('earth.terrarium.hermes:hermes-neoforge-1.21.1:2.0.5') { transitive = false }
+    compileOnly('io.github.noeppi_noeppi.mods:MineMention:1.20.1-3.0.0') { transitive = false }
+
+    coremodsCompileOnly 'net.neoforged.fancymodloader:loader:4.0.43'
+    jarJar files(coremodsJar)
+    additionalRuntimeClasspath files(coremodsJar)
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath
+
+test {
+    useJUnitPlatform()
+    workingDir = temporaryDir
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand version: project.version
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+jar {
+    from 'LICENSE'
+    manifest.attributes('Automatic-Module-Name': 'ru.spark108.skyblock',
+                        'Implementation-Title': '[Spark108] SkyBlock',
+                        'Implementation-Version': project.version)
+}

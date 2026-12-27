@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=east": {
+      "model": "spark108_skyblock:block/spawn_block",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "spark108_skyblock:block/spawn_block"
+    },
+    "facing=south": {
+      "model": "spark108_skyblock:block/spawn_block",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "spark108_skyblock:block/spawn_block",
+      "y": 270
+    }
+  }
+}
