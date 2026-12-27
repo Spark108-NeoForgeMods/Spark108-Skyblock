@@ -68,7 +68,8 @@ public abstract class SkyblockSavedData extends SavedData {
     public static final UUID SPAWN_ID = Util.NIL_UUID;
 
     protected final TeamRegistry registry = new TeamRegistry();
-    protected ConcurrentMap<UUID, SkyMeta> metaInfo = new ConcurrentHashMap<>();
+    protected final ConcurrentMap<UUID, SkyMeta> metaInfo = new ConcurrentHashMap<>();
+    private boolean clientSnapshot;
 
     protected abstract IslandPos nextIslandPos(ConfiguredTemplate template);
 
@@ -102,7 +103,11 @@ public abstract class SkyblockSavedData extends SavedData {
     public static SavedData.Factory<SkyblockSavedData> factory() {
         return new SavedData.Factory<>(
                 () -> InfiniverseCompat.useInfiniverse() ? new MultiWorldImpl() : new SingleWorldImpl(),
-                (nbt, provider) -> nbt.getBoolean("MultiDimensional") ? MultiWorldImpl.loadImpl(nbt) : SingleWorldImpl.loadImpl(nbt)
+                (nbt, provider) -> {
+                    SkyblockSavedData data = load(nbt, nbt.getBoolean("MultiDimensional"));
+                    data.restoreMemberships();
+                    return data;
+                }
         );
     }
 
@@ -125,11 +130,26 @@ public abstract class SkyblockSavedData extends SavedData {
     }
 
     public static void updateClient(SkyblockSavedData data) {
+        data.clientSnapshot = true;
         clientInstance = data;
     }
 
     public static SkyblockSavedData load(CompoundTag nbt, boolean multiDimensional) {
-        return multiDimensional ? MultiWorldImpl.loadImpl(nbt) : SingleWorldImpl.loadImpl(nbt);
+        SkyblockSavedData data;
+        if (multiDimensional) {
+            data = new MultiWorldImpl();
+        } else {
+            SingleWorldImpl single = new SingleWorldImpl();
+            single.spiral = Spiral.fromArray(nbt.getIntArray(SPIRAL_STATE));
+            data = single;
+        }
+        data.registry.loadFromList(nbt.getList(ISLANDS, Tag.TAG_COMPOUND), data);
+        for (Tag entry : nbt.getList(META_INFO, Tag.TAG_COMPOUND)) {
+            CompoundTag tag = (CompoundTag) entry;
+            UUID player = tag.getUUID(PLAYER);
+            data.metaInfo.put(player, SkyMeta.read(data, player, tag.getCompound(META)));
+        }
+        return data;
     }
 
     public Team getSpawn() {
@@ -220,8 +240,9 @@ public abstract class SkyblockSavedData extends SavedData {
     }
 
     public boolean hasPlayerTeam(UUID player) {
-        Team team = this.getTeamFromPlayer(player);
-        return team != null && !team.isSpawn();
+        // Even a conflicting membership must block joining or creating another island.
+        return linkedTeam(player) != null || this.registry.all().stream()
+                .anyMatch(team -> !team.isSpawn() && team.hasPlayer(player));
     }
 
     public boolean addPlayerToTeam(UUID teamId, Player player) {
@@ -337,20 +358,11 @@ public abstract class SkyblockSavedData extends SavedData {
     }
 
     public boolean removePlayerFromTeam(UUID player) {
-        for (Team team : this.registry.all()) {
-            if (team.isSpawn()) continue;
-            if (team.hasPlayer(player)) {
-                boolean removed = team.removePlayer(player);
-                if (removed) {
-                    team.broadcast(SkyComponents.EVENT_REMOVE_PLAYER.apply(GameProfileCache.getName(player)), Style.EMPTY.applyFormat(ChatFormatting.RED));
-                    //noinspection ConstantConditions
-                    this.getTeam(SPAWN_ID).addPlayer(player);
-                    this.getOrCreateMetaInfo(player).setTeamId(SPAWN_ID);
-                }
-                return removed;
-            }
-        }
-        return false;
+        Team team = getTeamFromPlayer(player);
+        if (team == null || !team.removePlayer(player)) return false;
+        team.broadcast(SkyComponents.EVENT_REMOVE_PLAYER.apply(GameProfileCache.getName(player)), Style.EMPTY.applyFormat(ChatFormatting.RED));
+        if (getTeamFromPlayer(player) == null && !hasPlayerTeam(player)) getSpawn().addPlayer(player);
+        return true;
     }
 
     public void removeAllPlayersFromTeam(@Nonnull Team team) {
@@ -416,6 +428,7 @@ public abstract class SkyblockSavedData extends SavedData {
 
         ServerLevel level = this.getLevel();
         Team spawn = level == null ? this.registry.getById(SPAWN_ID) : this.getSpawn();
+        this.registry.remove(teamId);
         if (spawn != null && !removedTeam.isEmpty()) {
             for (UUID member : removedTeam.getPlayers()) {
                 this.getOrCreateMetaInfo(member).addPreviousTeamId(teamId);
@@ -423,7 +436,6 @@ public abstract class SkyblockSavedData extends SavedData {
             spawn.addPlayers(removedTeam.getPlayers());
         }
 
-        this.registry.remove(teamId);
         this.setDirtySilently();
         if (level != null) {
             SafeIslandDeletion.enqueue(level.getServer(), this, removedTeam, this.teamDimensions(removedTeam), requester);
@@ -439,18 +451,53 @@ public abstract class SkyblockSavedData extends SavedData {
 
     @Nullable
     public Team getTeamFromPlayer(UUID player) {
+        Team linked = linkedTeam(player);
+        if (linked != null) return linked;
+
+        Team found = null;
+        for (Team team : this.registry.all()) {
+            if (team.isSpawn() || !team.hasPlayer(player)) continue;
+            if (found != null) return null;
+            found = team;
+        }
+        // Network snapshots deliberately omit metadata for everyone except the recipient.
+        if (!this.clientSnapshot) repairBinding(player, found);
+        return found;
+    }
+
+    @Nullable
+    private Team linkedTeam(UUID player) {
         SkyMeta meta = this.metaInfo.get(player);
-
-        if (meta == null) {
-            return null;
-        }
-
+        if (meta == null || SPAWN_ID.equals(meta.getTeamId())) return null;
         Team team = this.registry.getById(meta.getTeamId());
-        if (team == null) {
-            team = this.registry.getById(SPAWN_ID);
-        }
+        return team != null && team.hasPlayer(player) ? team : null;
+    }
 
-        return team == null || team.isSpawn() ? null : team;
+    // Disk only. One pass over rosters also repairs offline players without loading dimensions.
+    private void restoreMemberships() {
+        Map<UUID, Team> memberships = new HashMap<>();
+        Set<UUID> conflicts = new HashSet<>();
+        for (Team team : this.registry.all()) {
+            if (team.isSpawn()) continue;
+            for (UUID player : team.getPlayers()) {
+                if (memberships.putIfAbsent(player, team) != null) conflicts.add(player);
+            }
+        }
+        memberships.forEach((player, team) -> {
+            if (!conflicts.contains(player)) repairBinding(player, team);
+        });
+        this.metaInfo.forEach((player, meta) -> {
+            if (!memberships.containsKey(player)) repairBinding(player, null);
+        });
+    }
+
+    private void repairBinding(UUID player, @Nullable Team team) {
+        SkyMeta meta = team == null ? this.metaInfo.get(player) : getOrCreateMetaInfo(player);
+        UUID target = team == null ? SPAWN_ID : team.getId();
+        if (meta != null && !target.equals(meta.getTeamId())) meta.setTeamId(target);
+        // Do not call removePlayer here: recovery must not change history or broadcast mid-load.
+        Team spawn = this.registry.getById(SPAWN_ID);
+        if (team != null && spawn != null && spawn.getPlayers().remove(player)) setDirtySilently();
     }
 
     public boolean teamExists(String name) {
@@ -679,26 +726,6 @@ public abstract class SkyblockSavedData extends SavedData {
         protected void writeWorldSettings(CompoundTag compound) {
             compound.putIntArray(SPIRAL_STATE, this.spiral.toIntArray());
         }
-
-        private static SkyblockSavedData loadImpl(CompoundTag nbt) {
-            SingleWorldImpl data = new SingleWorldImpl();
-            ConcurrentMap<UUID, SkyMeta> metaInfo = new ConcurrentHashMap<>();
-
-            data.registry.loadFromList(nbt.getList(ISLANDS, Tag.TAG_COMPOUND), data);
-
-            for (Tag inbt : nbt.getList(META_INFO, Tag.TAG_COMPOUND)) {
-                CompoundTag tag = (CompoundTag) inbt;
-
-                UUID player = tag.getUUID(PLAYER);
-                SkyMeta meta = SkyMeta.get(data, tag.getCompound(META));
-                metaInfo.put(player, meta);
-            }
-
-            data.metaInfo = metaInfo;
-            data.spiral = Spiral.fromArray(nbt.getIntArray(SPIRAL_STATE));
-
-            return data;
-        }
     }
 
     private static final class MultiWorldImpl extends SkyblockSavedData {
@@ -812,25 +839,6 @@ public abstract class SkyblockSavedData extends SavedData {
         @Override
         protected void writeWorldSettings(CompoundTag compound) {
             compound.putBoolean("MultiDimensional", true);
-        }
-
-        private static SkyblockSavedData loadImpl(CompoundTag nbt) {
-            MultiWorldImpl data = new MultiWorldImpl();
-            ConcurrentMap<UUID, SkyMeta> metaInfo = new ConcurrentHashMap<>();
-
-            data.registry.loadFromList(nbt.getList(ISLANDS, Tag.TAG_COMPOUND), data);
-
-            for (Tag inbt : nbt.getList(META_INFO, Tag.TAG_COMPOUND)) {
-                CompoundTag tag = (CompoundTag) inbt;
-
-                UUID player = tag.getUUID(PLAYER);
-                SkyMeta meta = SkyMeta.get(data, tag.getCompound(META));
-                metaInfo.put(player, meta);
-            }
-
-            data.metaInfo = metaInfo;
-
-            return data;
         }
     }
 }

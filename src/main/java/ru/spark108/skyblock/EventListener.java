@@ -177,22 +177,31 @@ public class EventListener {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onPlayerJoin(PlayerEvent.PlayerLoggedInEvent event) {
-        SkyBlock.getNetwork().updateData(event.getEntity(), null);
-        Level level = event.getEntity().level();
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        ServerLevel level = player.serverLevel();
+        SkyblockSavedData data = SkyblockSavedData.get(level);
+        Team island = data.getTeamFromPlayer(player);
+        SkyBlock.getNetwork().updateData(player, data);
         SkyBlock.getNetwork().updateProfiles(level);
-        SkyBlock.getNetwork().updateTemplateNames(event.getEntity(), TemplateLoader.getTemplateNames());
-        if (level instanceof ServerLevel && WorldUtil.isSkyblock(level) && SkyBlockAPI.isSpawnTeleportEnabled()) {
-            SkyblockSavedData data = SkyblockSavedData.get(level);
-            ServerPlayer player = (ServerPlayer) event.getEntity();
-            Team spawn = data.getSpawn();
+        SkyBlock.getNetwork().updateTemplateNames(player, TemplateLoader.getTemplateNames());
+        if (WorldUtil.isSkyblock(level) && SkyBlockAPI.isSpawnTeleportEnabled()) {
             GameProfileCache.addProfiles(Set.of(player.getGameProfile()));
 
             if (WorldConfig.DimensionPerTeam.enabled && !ModList.get().isLoaded(InfiniverseCompat.MODID) && player.hasPermissions(Commands.LEVEL_GAMEMASTERS)) {
                 player.sendSystemMessage(Component.translatable("infiniverse.spark108_skyblock.not_loaded").withStyle(ChatFormatting.RED));
             }
 
+            // A lost first-login marker must never reset an island member's inventory or team.
+            if (island != null || data.hasPlayerTeam(player)) {
+                player.getPersistentData().putBoolean(SPAWNED_TAG, true);
+                if (island == null) {
+                    SkyBlock.getLogger().warn("Multiple island memberships for {} without a valid team ID", player.getUUID());
+                }
+                return;
+            }
+            Team spawn = data.getSpawn();
             if (player.getPersistentData().getBoolean(SPAWNED_TAG)) {
-                if (!data.hasPlayerTeam(player) && !spawn.hasPlayer(player)) {
+                if (!spawn.hasPlayer(player)) {
                     if (InventoryConfig.dropItems) {
                         RandomUtility.dropInventories(player);
                     }
@@ -221,7 +230,7 @@ public class EventListener {
                             spawn.getDefaultPossibleSpawns().stream().findFirst().get() :
                             spawn.getPossibleSpawns().stream().findFirst().get();
 
-                    ((ServerLevel) level).setDefaultSpawnPos(spawnPos.pos(), spawnPos.direction().getYRot());
+                    level.setDefaultSpawnPos(spawnPos.pos(), spawnPos.direction().getYRot());
                 }
             } catch (NoSuchElementException e) {
                 throw new IllegalStateException("No possible spawn point set for spawn", e);

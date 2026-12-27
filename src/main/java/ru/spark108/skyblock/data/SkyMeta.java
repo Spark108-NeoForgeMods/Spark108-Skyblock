@@ -36,6 +36,14 @@ public class SkyMeta {
         return new SkyMeta(data, null).load(nbt);
     }
 
+    static SkyMeta read(SkyblockSavedData data, UUID player, CompoundTag nbt) {
+        // The enclosing player record is authoritative, even if its nested copy is stale.
+        if (!nbt.hasUUID(TEAM_ID) || !nbt.hasUUID(OWNER_ID) || !player.equals(nbt.getUUID(OWNER_ID))) {
+            data.setDirtySilently();
+        }
+        return new SkyMeta(data, player).load(nbt);
+    }
+
     public SkyMeta(SkyblockSavedData data, UUID owner) {
         this.data = data;
         this.owner = owner;
@@ -126,8 +134,8 @@ public class SkyMeta {
     }
 
     public SkyMeta load(@Nonnull CompoundTag nbt) {
-        this.owner = nbt.getUUID(OWNER_ID);
-        this.teamId = nbt.getUUID(TEAM_ID);
+        if (this.owner == null) this.owner = nbt.getUUID(OWNER_ID);
+        this.teamId = nbt.hasUUID(TEAM_ID) ? nbt.getUUID(TEAM_ID) : SkyblockSavedData.SPAWN_ID;
 
         this.previousTeamIds.clear();
         for (Tag tag : nbt.getList(PREVIOUS_TEAM_IDS, Tag.TAG_INT_ARRAY)) {

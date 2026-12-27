@@ -16,6 +16,7 @@ import ru.spark108.skyblock.config.common.ProtectionConfig;
 import ru.spark108.skyblock.data.SkyblockSavedData;
 import ru.spark108.skyblock.data.Team;
 
+import javax.annotation.Nullable;
 import java.util.List;
 import java.util.UUID;
 
@@ -44,12 +45,42 @@ public final class ProtectionCommands {
 
     private static Team own(CommandSourceStack source, boolean manage) throws CommandSyntaxException {
         ServerPlayer player = source.getPlayerOrException();
-        Team team = SkyblockSavedData.get(source.getLevel()).getTeamFromPlayer(player);
+        SkyblockSavedData data = SkyblockSavedData.get(source.getLevel());
+        Team team = data.getTeamFromPlayer(player);
+        if (team == null && data.hasPlayerTeam(player)) {
+            source.sendFailure(conflict());
+            return null;
+        }
         if (team == null || manage && !IslandAccess.manage(player, team)) {
             source.sendFailure(Component.literal(team == null ? "У вас нет острова" : "Требуются права владельца острова"));
             return null;
         }
         return team;
+    }
+
+    private static Component conflict() {
+        return Component.literal("Вы числитесь на нескольких островах. Обратитесь к администратору для проверки привязки.");
+    }
+
+    /** Called on the server thread after the GUI has checked its own permission nodes. */
+    @Nullable
+    public static Component applyFromGui(ServerPlayer player, UUID teamId, String action, String argument, boolean enabled) {
+        SkyblockSavedData data = SkyblockSavedData.get(player.serverLevel());
+        Team team = data.getTeam(teamId);
+        if (team == null || team.isSpawn() || !team.hasPlayer(player) || !team.policy().isOwner(player.getUUID())) {
+            return Component.literal("Требуются права владельца выбранного острова");
+        }
+        if (data.getTeamFromPlayer(player) != team) return conflict();
+        return switch (action) {
+            case "toggle" -> setFlag(player, team, argument, enabled);
+            case "trust", "untrust", "ban", "unban", "transfer" ->
+                    change(player.createCommandSourceStack(), team, action, argument);
+            case "eject" -> {
+                eject(player.createCommandSourceStack(), team);
+                yield null;
+            }
+            default -> Component.literal("Неизвестное действие с островом");
+        };
     }
 
     private static int show(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
@@ -73,14 +104,25 @@ public final class ProtectionCommands {
         Team team = own(source, true);
         if (team == null) return 0;
         String key = StringArgumentType.getString(ctx, "key");
-        if ((!ProtectionConfig.allowOwnerCustomization && !IslandAccess.bypass(source.getPlayerOrException()))
-                || !team.policy().toggle(key)) {
-            source.sendFailure(Component.literal("Изменение этой настройки недоступно"));
+        Component failure = setFlag(source.getPlayerOrException(), team, key, !team.policy().enabled(key));
+        if (failure != null) {
+            source.sendFailure(failure);
             return 0;
         }
-        team.updateLastChanged();
         source.sendSuccess(() -> Component.literal(key + (team.policy().enabled(key) ? " включено" : " выключено")), false);
         return 1;
+    }
+
+    @Nullable
+    private static Component setFlag(ServerPlayer player, Team team, String key, boolean enabled) {
+        if (!IslandPolicy.FLAGS.contains(key) || !ProtectionConfig.allowOwnerCustomization && !IslandAccess.bypass(player)) {
+            return Component.literal("Изменение этой настройки недоступно");
+        }
+        if (team.policy().enabled(key) != enabled) {
+            team.policy().toggle(key);
+            team.updateLastChanged();
+        }
+        return null;
     }
 
     private static UUID resolve(CommandSourceStack source, String value) {
@@ -96,22 +138,31 @@ public final class ProtectionCommands {
         var source = ctx.getSource();
         Team team = own(source, true);
         if (team == null) return 0;
-        UUID id = resolve(source, StringArgumentType.getString(ctx, "player"));
-        if (Util.NIL_UUID.equals(id)) {
-            source.sendFailure(Component.literal("Игрок не найден. Укажите UUID или известное серверу имя."));
+        Component failure = change(source, team, action, StringArgumentType.getString(ctx, "player"));
+        if (failure != null) {
+            source.sendFailure(failure);
             return 0;
         }
+        source.sendSuccess(() -> Component.literal("Права на острове обновлены"), false);
+        return 1;
+    }
+
+    @Nullable
+    private static Component change(CommandSourceStack source, Team team, String action, String argument) {
+        UUID id = resolve(source, argument);
+        if (Util.NIL_UUID.equals(id)) {
+            return Component.literal("Игрок не найден. Укажите UUID или известное серверу имя.");
+        }
         if ("transfer".equals(action)) {
-            if (!team.hasPlayer(id) || team.policy().isOwner(id)) {
-                source.sendFailure(Component.literal("Передать владение можно другому участнику своего острова"));
-                return 0;
+            if (!team.hasPlayer(id) || team.policy().isOwner(id)
+                    || SkyblockSavedData.get(source.getLevel()).getTeamFromPlayer(id) != team) {
+                return Component.literal("Передать владение можно другому участнику своего острова");
             }
             team.policy().transfer(id);
             IslandAccess.refresh(source.getServer(), team);
         } else {
             if (team.hasPlayer(id) || !team.policy().changeAccess(action, id)) {
-                source.sendFailure(Component.literal("Нельзя применить это изменение к выбранному игроку"));
-                return 0;
+                return Component.literal("Нельзя применить это изменение к выбранному игроку");
             }
             if ("ban".equals(action)) {
                 team.removeJoinRequest(id);
@@ -123,21 +174,24 @@ public final class ProtectionCommands {
             }
         }
         team.updateLastChanged();
-        source.sendSuccess(() -> Component.literal("Права на острове обновлены"), false);
-        return 1;
+        return null;
     }
 
     private static int eject(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         var source = ctx.getSource();
         var team = own(source, true);
         if (team == null) return 0;
+        eject(source, team);
+        source.sendSuccess(() -> Component.literal("Посетители отправлены на спавн"), false);
+        return 1;
+    }
+
+    private static void eject(CommandSourceStack source, Team team) {
         for (var player : List.copyOf(source.getServer().getPlayerList().getPlayers())) {
             if (IslandAccess.team(player.serverLevel()) == team && !team.hasPlayer(player) && !IslandAccess.bypass(player)) {
                 IslandBorders.eject(player);
             }
         }
-        source.sendSuccess(() -> Component.literal("Посетители отправлены на спавн"), false);
-        return 1;
     }
 
     private static int resize(CommandContext<CommandSourceStack> ctx) {

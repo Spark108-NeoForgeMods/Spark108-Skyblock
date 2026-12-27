@@ -106,6 +106,7 @@ class SkyblockSavedDataTest {
             UUID other = UUID.randomUUID();
             Team team = add(data, "Island", UUID.randomUUID());
             team.setLastSeen(42L);
+            team.getPlayers().add(recipient);
             data.getOrCreateMetaInfo(recipient).setTeamId(team.getId());
             data.getOrCreateMetaInfo(other).addInvite(team.getId());
 
@@ -122,5 +123,96 @@ class SkyblockSavedDataTest {
             assertEquals(2, restored.metaInfo.size());
             assertTrue(restored.hasInvites(other));
         }
+    }
+
+    private static SkyblockSavedData fromDisk(SkyblockSavedData data) {
+        return SkyblockSavedData.factory().deserializer().apply(data.save(new CompoundTag(), null), null);
+    }
+
+    @Test
+    void restoresOwnersAndMembersBeforeFirstSyncWithoutChangingTheirMetadata() {
+        for (boolean multi : List.of(false, true)) {
+            SkyblockSavedData data = multi ? SkyblockSavedData.load(new CompoundTag(), true) : sharedWorld();
+            Team spawn = add(data, "Spawn", SkyblockSavedData.SPAWN_ID);
+            Team team = add(data, "Island", UUID.randomUUID());
+            UUID owner = UUID.randomUUID(), member = UUID.randomUUID(), invite = UUID.randomUUID();
+            team.getPlayers().addAll(List.of(owner, member));
+            spawn.getPlayers().addAll(List.of(SkyblockSavedData.SPAWN_ID, owner));
+            SkyMeta meta = data.getOrCreateMetaInfo(owner);
+            meta.addInvite(invite);
+            meta.addPreviousTeamId(UUID.randomUUID());
+            meta.setLastTeleport(SkyMeta.TeleportType.HOME, 4567L);
+            CompoundTag expected = meta.save();
+            expected.putUUID("team_id", team.getId());
+
+            SkyblockSavedData loaded = fromDisk(data);
+            assertTrue(loaded.isDirty());
+            assertEquals(expected, loaded.metaInfo.get(owner).save());
+            assertEquals(team.getId(), loaded.metaInfo.get(member).getTeamId());
+            assertFalse(loaded.getSpawn().hasPlayer(owner));
+            assertTrue(loaded.getSpawn().hasPlayer(SkyblockSavedData.SPAWN_ID));
+            assertTrue(loaded.getTeam(team.getId()).policy().isOwner(owner));
+            SkyblockSavedData snapshot = SkyblockSavedData.load(loaded.saveForPlayer(owner), multi);
+            assertEquals(expected, snapshot.metaInfo.get(owner).save());
+            assertFalse(snapshot.metaInfo.containsKey(member));
+            SkyblockSavedData reloaded = fromDisk(loaded);
+            assertEquals(team.getId(), reloaded.getTeamFromPlayer(owner).getId());
+            assertFalse(reloaded.isDirty());
+        }
+    }
+
+    @Test
+    void missingOrMalformedNestedUuidsDoNotPreventWorldLoad() {
+        SkyblockSavedData data = sharedWorld();
+        Team team = add(data, "Island", UUID.randomUUID());
+        UUID player = UUID.randomUUID();
+        team.getPlayers().add(player);
+        data.getOrCreateMetaInfo(player);
+        CompoundTag tag = data.save(new CompoundTag(), null);
+        CompoundTag meta = tag.getList(SkyblockSavedData.META_INFO, Tag.TAG_COMPOUND)
+                .getCompound(0).getCompound(SkyblockSavedData.META);
+        meta.remove("owner_id");
+        meta.remove("team_id");
+        for (int i = 0; i < 2; i++) {
+            SkyblockSavedData loaded = SkyblockSavedData.factory().deserializer().apply(tag, null);
+            assertEquals(player, loaded.metaInfo.get(player).getOwner());
+            assertEquals(team.getId(), loaded.metaInfo.get(player).getTeamId());
+            meta.putString("team_id", "invalid");
+            meta.putUUID("owner_id", UUID.randomUUID());
+        }
+    }
+
+    @Test
+    void staleMetadataCannotGrantMembershipAndUniqueMembershipRepairsOnDemand() {
+        SkyblockSavedData data = sharedWorld();
+        Team own = add(data, "A", UUID.randomUUID());
+        Team foreign = add(data, "B", UUID.randomUUID());
+        UUID player = UUID.randomUUID();
+        SkyMeta meta = data.getOrCreateMetaInfo(player);
+        meta.setTeamId(foreign.getId());
+        assertNull(data.getTeamFromPlayer(player));
+        assertFalse(data.hasPlayerTeam(player));
+        assertEquals(SkyblockSavedData.SPAWN_ID, meta.getTeamId());
+        own.getPlayers().add(player);
+        meta.setTeamId(foreign.getId());
+        assertSame(own, data.getTeamFromPlayer(player));
+        assertEquals(own.getId(), meta.getTeamId());
+    }
+
+    @Test
+    void conflictingRostersDoNotChooseAnIslandOrAllowAnotherJoin() {
+        SkyblockSavedData data = sharedWorld();
+        UUID player = UUID.randomUUID();
+        Team a = add(data, "A", UUID.randomUUID());
+        Team b = add(data, "B", UUID.randomUUID());
+        a.getPlayers().add(player);
+        b.getPlayers().add(player);
+        SkyblockSavedData loaded = fromDisk(data);
+        assertNull(loaded.getTeamFromPlayer(player));
+        assertTrue(loaded.hasPlayerTeam(player));
+        assertFalse(loaded.removePlayerFromTeam(player));
+        assertFalse(loaded.metaInfo.containsKey(player));
+        loaded.getOrCreateMetaInfo(player).setTeamId(b.getId());
+        assertEquals(b.getId(), fromDisk(loaded).getTeamFromPlayer(player).getId());
     }
 }

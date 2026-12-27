@@ -131,26 +131,20 @@ public class ManageCommand {
             return 0;
         }
 
+        ServerPlayer joining = join ? source.getPlayerOrException() : null;
+        if (joining != null && data.hasPlayerTeam(joining)) {
+            source.sendFailure(SkyComponents.ERROR_USER_HAS_TEAM);
+            return 0;
+        }
         Team team = data.createTeam(result.getRight());
         if (team == null) {
             source.sendFailure(SkyComponents.ERROR_TEAM_ALREADY_EXIST.apply(result.getRight()));
             return 0;
         }
 
-        if (join) {
-            try {
-                ServerPlayer player = source.getPlayerOrException();
-                if (data.getTeamFromPlayer(player) != null) {
-                    source.sendFailure(SkyComponents.ERROR_USER_HAS_TEAM);
-                    return 0;
-                }
-
-                data.addPlayerToTeam(team, player);
-                WorldUtil.teleportToIsland(player, team);
-            } catch (CommandSyntaxException e) {
-                source.sendFailure(SkyComponents.ERROR_USER_NO_PLAYER);
-                return 1;
-            }
+        if (joining != null) {
+            data.addPlayerToTeam(team, joining);
+            WorldUtil.teleportToIsland(joining, team);
         }
 
         source.sendSuccess(() -> SkyComponents.SUCCESS_CREATE_TEAM.apply(result.getRight()), true);
@@ -250,8 +244,7 @@ public class ManageCommand {
         for (ServerPlayer target : result.getRight()) {
             // Even if the event adds players to the list
             // we only remove the ones that really are in the team.
-            if (team.hasPlayer(target)) {
-                data.removePlayerFromTeam(target);
+            if (data.getTeamFromPlayer(target) == team && data.removePlayerFromTeam(target)) {
                 if (InventoryConfig.dropItems) {
                     RandomUtility.dropInventories(target);
                 }
