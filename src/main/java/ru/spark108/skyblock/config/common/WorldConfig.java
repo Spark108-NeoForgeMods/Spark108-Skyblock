@@ -53,6 +53,9 @@ public class WorldConfig {
     @Config("Prevent scheduled ticks after generating the island")
     public static boolean preventScheduledTicks = true;
 
+    @Config("Rescue players falling into the void onto a glass block at the lowest build height. [default: true]")
+    public static boolean voidProtection = true;
+
     @Config("If a player is leaving a team, it will teleported to overworld spawn instead of spawn island.")
     public static boolean leaveToOverworld = false;
 
