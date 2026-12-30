@@ -4,7 +4,10 @@ import ru.spark108.skyblock.SkyBlock;
 
 import ru.spark108.skyblock.gui.tooltip.ClientSmallTextTooltip;
 import ru.spark108.skyblock.gui.tooltip.SmallTextTooltip;
+import ru.spark108.skyblock.gui.client.screen.CreateTeamScreen;
+import ru.spark108.skyblock.gui.client.screen.ThemePickerScreen;
 import net.minecraft.client.Minecraft;
+import ru.spark108.skyblock.template.ConfiguredTemplate;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
@@ -34,6 +37,13 @@ public class ClientEventHandler {
                 SkyBlock.getNetwork().requestOpenGui();
             }
         }
+    }
+
+    // The packet type is registered on both sides. Resolve screens only on receipt by a client.
+    public static void receiveTemplate(String name, ConfiguredTemplate template) {
+        var current = Minecraft.getInstance().screen;
+        if (current instanceof ThemePickerScreen picker) current = picker.parent();
+        if (current instanceof CreateTeamScreen screen) screen.addStructureToCache(name, template);
     }
 
     public void registerKeys(RegisterKeyMappingsEvent event) {

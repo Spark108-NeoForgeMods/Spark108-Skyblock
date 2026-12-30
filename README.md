@@ -10,7 +10,7 @@
 
 Из [ветки 26.1](https://github.com/ChaoticTrials/SkyblockBuilder/tree/7458d526094f0b65f0bf4e90654d4749735d043c) адаптированы защита команды спавна, очистка пустых команд, выгрузка простаивающих измерений и их восстановление при входе. Клиент получает персональные данные только своего игрока. При сохранении мира сервер записывает данные всех игроков.
 
-Интерфейс и права управления перенесены из [SkyBlockGUI 1.4.0](https://github.com/Spark108-NeoForgeMods/Spark108-SkyBlockGUI/tree/88323b98642da7e031216b057d55ede439975abd) авторов MelanX и Spark108 под той же лицензией. Исходники интерфейса находятся в `ru.spark108.skyblock.gui`.
+Интерфейс и права управления перенесены из [SkyBlockGUI 1.4.0](https://github.com/Spark108-NeoForgeMods/Spark108-SkyBlockGUI/tree/e822d6e17a992503fce3c5616eb1dfe1202212c0) авторов MelanX и Spark108 под той же лицензией. Исходники интерфейса находятся в `ru.spark108.skyblock.gui`.
 
 ## Установка
 

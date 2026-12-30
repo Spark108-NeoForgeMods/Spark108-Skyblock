@@ -2,9 +2,7 @@ package ru.spark108.skyblock.gui.network.handler;
 
 import ru.spark108.skyblock.template.ConfiguredTemplate;
 import ru.spark108.skyblock.SkyBlock;
-import ru.spark108.skyblock.gui.client.screen.CreateTeamScreen;
-import ru.spark108.skyblock.gui.client.screen.ThemePickerScreen;
-import net.minecraft.client.Minecraft;
+import ru.spark108.skyblock.gui.ClientEventHandler;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.network.FriendlyByteBuf;
@@ -27,11 +25,7 @@ public class SendTemplateToClient extends PacketHandler<SendTemplateToClient.Mes
 
     @Override
     public void handle(Message msg, IPayloadContext ctx) {
-        var current = Minecraft.getInstance().screen;
-        if (current instanceof ThemePickerScreen picker) current = picker.parent();
-        if (current instanceof CreateTeamScreen screen) {
-            screen.addStructureToCache(msg.name, msg.template);
-        }
+        ClientEventHandler.receiveTemplate(msg.name, msg.template);
     }
 
     public record Message(String name, ConfiguredTemplate template) implements CustomPacketPayload {
