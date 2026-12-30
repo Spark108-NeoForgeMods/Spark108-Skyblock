@@ -1,0 +1,20 @@
+package ru.spark108.skyblock.gui.config;
+
+import org.moddingx.libx.annotation.config.RegisterConfig;
+import org.moddingx.libx.config.Config;
+
+import java.text.SimpleDateFormat;
+
+@RegisterConfig(value = "gui", client = true)
+public class ClientConfig {
+
+    @Config({
+            "See here for information how to configure this:",
+            "https://docs.oracle.com/en/java/javase/16/docs/api/java.base/java/text/SimpleDateFormat.html",
+            "Examples:",
+            "dd.MM.yyyy HH:mm         - 07.12.1997 23:30",
+            "yyyy-MM-dd'T'HH:mm:ss    - 1997-12-07T23:30:00",
+            "EEE, d MMM yyyy HH:mm:ss - Sun, 7 Dec 1997 23:30:00"
+    })
+    public static SimpleDateFormat date = new SimpleDateFormat("dd.MM.yyyy HH:mm");
+}

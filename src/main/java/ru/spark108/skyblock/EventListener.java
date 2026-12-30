@@ -84,6 +84,7 @@ public class EventListener {
         event.getDispatcher().register(LocateCommand.register());
         event.getDispatcher().register(Commands.literal("sky")
                 .requires(source -> SkyBlockAPI.teamManagementEnabled())
+                .then(ru.spark108.skyblock.gui.GuiCommand.register())
                 .then(AcceptCommand.register())
                 .then(CreateCommand.register())
                 .then(DeclineCommand.register())
@@ -107,6 +108,7 @@ public class EventListener {
                 .then(ManageCommand.register()));
         event.getDispatcher().register(Commands.literal("skyblock")
                 .requires(source -> SkyBlockAPI.teamManagementEnabled())
+                .then(ru.spark108.skyblock.gui.GuiCommand.register())
                 .then(AcceptCommand.register())
                 .then(ConvertCommand.register())
                 .then(CreateCommand.register())

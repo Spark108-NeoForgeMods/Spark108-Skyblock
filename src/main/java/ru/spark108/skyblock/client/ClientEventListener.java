@@ -29,7 +29,6 @@ import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.RegisterPresetEditorsEvent;
@@ -52,7 +51,7 @@ public class ClientEventListener {
 
     @SubscribeEvent
     public void onRegisterPresetEditors(RegisterPresetEditorsEvent event) {
-        if (TemplatesConfig.mainSpawnIsland.isPresent() && ModList.get().isLoaded("spark108_skyblockgui") && ClientConfig.removeCustomizeButton) {
+        if (TemplatesConfig.mainSpawnIsland.isPresent() && ClientConfig.removeCustomizeButton) {
             return;
         }
 

@@ -15,7 +15,10 @@ import net.minecraft.Util;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterList;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.ModList;
+import ru.spark108.skyblock.gui.ClientEventHandler;
+import ru.spark108.skyblock.gui.client.ui.Theme;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
@@ -41,7 +44,7 @@ public final class SkyBlock extends ModXRegistration {
         return gsonbuilder.create();
     });
 
-    public SkyBlock(IEventBus bus, Dist dist) {
+    public SkyBlock(IEventBus bus, Dist dist, ModContainer container) {
         instance = this;
         this.network = new SkyNetwork(this);
 
@@ -50,6 +53,8 @@ public final class SkyBlock extends ModXRegistration {
 
         if (dist == Dist.CLIENT) {
             bus.register(new ClientEventListener());
+            Theme.register(container);
+            NeoForge.EVENT_BUS.register(new ClientEventHandler(bus));
         }
 
         DatagenSystem.create(this, system -> {

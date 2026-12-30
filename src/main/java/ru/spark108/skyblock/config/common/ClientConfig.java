@@ -9,7 +9,7 @@ public class ClientConfig {
     @Config("Should the experimental warning pop up on every new world creation? No, I don't think so, but you can re-enable it.")
     public static boolean disableExperimentalWarning = true;
 
-    @Config("This disables the \"Customize\" button if Spark108-SkyBlockGUI is loaded")
+    @Config("This disables the \"Customize\" button when the main spawn island is configured")
     public static boolean removeCustomizeButton = true;
 
     @Config

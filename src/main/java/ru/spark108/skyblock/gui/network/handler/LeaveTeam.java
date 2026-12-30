@@ -1,0 +1,93 @@
+package ru.spark108.skyblock.gui.network.handler;
+
+import ru.spark108.skyblock.config.common.InventoryConfig;
+import ru.spark108.skyblock.data.SkyblockSavedData;
+import ru.spark108.skyblock.data.Team;
+import ru.spark108.skyblock.events.SkyblockHooks;
+import ru.spark108.skyblock.permissions.PermissionManager;
+import ru.spark108.skyblock.gui.permissions.PermissionBridge;
+import ru.spark108.skyblock.util.RandomUtility;
+import ru.spark108.skyblock.util.SkyComponents;
+import ru.spark108.skyblock.util.WorldUtil;
+import ru.spark108.skyblock.SkyBlock;
+import ru.spark108.skyblock.network.SkyNetwork;
+import ru.spark108.skyblock.gui.util.ComponentBuilder;
+import ru.spark108.skyblock.gui.util.LoadingResult;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+import net.neoforged.neoforge.network.registration.HandlerThread;
+import org.moddingx.libx.network.PacketHandler;
+
+import javax.annotation.Nonnull;
+import java.util.UUID;
+
+public class LeaveTeam extends PacketHandler<LeaveTeam.Message> {
+
+    public static final CustomPacketPayload.Type<LeaveTeam.Message> TYPE = new CustomPacketPayload.Type<>(SkyBlock.getInstance().resource("leave_team"));
+
+    public LeaveTeam() {
+        super(TYPE, PacketFlow.SERVERBOUND, Message.CODEC, HandlerThread.MAIN);
+    }
+
+    @Override
+    public void handle(Message msg, IPayloadContext ctx) {
+        ServerPlayer player = (ServerPlayer) ctx.player();
+
+        SkyNetwork network = SkyBlock.getNetwork();
+        SkyblockSavedData data = SkyblockSavedData.get(player.level());
+        Team team = data.getTeamFromPlayer(player);
+
+        if (team == null) {
+            network.handleLoadingResult(ctx, LoadingResult.Status.FAIL, SkyComponents.ERROR_USER_HAS_NO_TEAM);
+            return;
+        }
+        if (team.policy().isOwner(player.getUUID())) {
+            network.handleLoadingResult(ctx, LoadingResult.Status.FAIL, ComponentBuilder.text("protection.owner_leave"));
+            return;
+        }
+        if (!msg.player().equals(player.getUUID())) {
+            network.handleLoadingResult(ctx, LoadingResult.Status.FAIL, SkyComponents.DISABLED_MANAGE_TEAMS);
+            return;
+        }
+
+        switch (SkyblockHooks.onLeave(player, team)) {
+            case DENY -> {
+                network.handleLoadingResult(ctx, LoadingResult.Status.FAIL, SkyComponents.DENIED_LEAVE_TEAM);
+                return;
+            }
+            case DEFAULT -> {
+                if (!PermissionBridge.INSTANCE.hasPermission(player, PermissionManager.Permission.TEAM_LEAVE)) {
+                    network.handleLoadingResult(ctx, LoadingResult.Status.FAIL, SkyComponents.DISABLED_MANAGE_TEAMS);
+                    return;
+                }
+            }
+        }
+
+        if (InventoryConfig.dropItems) {
+            RandomUtility.dropInventories(player);
+        }
+
+        data.removePlayerFromTeam(msg.player());
+        network.handleLoadingResult(ctx, LoadingResult.Status.SUCCESS, SkyComponents.SUCCESS_LEFT_TEAM);
+        RandomUtility.deleteTeamIfEmpty(data, team);
+        WorldUtil.teleportToIsland(player, data.getSpawn());
+    }
+
+    public record Message(UUID player) implements CustomPacketPayload {
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, LeaveTeam.Message> CODEC = StreamCodec.of(
+                ((buffer, msg) -> buffer.writeUUID(msg.player)),
+                buffer -> new LeaveTeam.Message(buffer.readUUID())
+        );
+
+        @Nonnull
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return LeaveTeam.TYPE;
+        }
+    }
+}

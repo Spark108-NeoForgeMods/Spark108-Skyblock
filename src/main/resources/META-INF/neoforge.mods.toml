@@ -43,10 +43,18 @@ side = "BOTH"
 
 [[dependencies.spark108_skyblock]]
 modId = "spark108_skyblockgui"
-type = "optional"
-versionRange = "[1.3.0,)"
+type = "incompatible"
+versionRange = "[0,)"
+reason = "SkyBlock already includes the island menu. Remove the separate SkyBlockGUI JAR."
 ordering = "NONE"
 side = "BOTH"
+
+[[dependencies.spark108_skyblock]]
+modId = "luckperms"
+type = "optional"
+versionRange = "[5.4,)"
+ordering = "AFTER"
+side = "SERVER"
 
 [[dependencies.spark108_skyblock]]
 modId = "infiniverse"
