@@ -180,6 +180,7 @@ public final class LimitCommands {
 
     private static Component usage(@Nullable Integer count, int limit) {
         if (count == null) return Component.literal(maximum(limit));
+        if (count == -2) return Component.literal("нет данных / " + maximum(limit)).withStyle(ChatFormatting.GRAY);
         if (count < 0) return Component.literal("пересчёт / " + maximum(limit)).withStyle(ChatFormatting.YELLOW);
         return Component.literal(count + " / " + maximum(limit)).withStyle(
                 limit >= 0 && count >= limit ? ChatFormatting.RED : ChatFormatting.GREEN);

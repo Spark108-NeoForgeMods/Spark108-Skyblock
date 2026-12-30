@@ -9,7 +9,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import ru.spark108.skyblock.config.common.WorldConfig;
-import ru.spark108.skyblock.data.SkyblockSavedData;
+import ru.spark108.skyblock.protection.IslandBorders;
 import ru.spark108.skyblock.util.WorldUtil;
 
 import java.util.Optional;
@@ -55,7 +55,7 @@ public final class VoidProtection {
             player.teleportTo(level, floor.getX() + 0.5, bottom + 1, floor.getZ() + 0.5, player.getYRot(), player.getXRot());
         } else {
             // A completely obstructed bottom layer must not trap the player inside a build.
-            WorldUtil.teleportToIsland(player, SkyblockSavedData.get(level).getSpawn());
+            IslandBorders.eject(player);
         }
         // The connection restores its saved coordinates after ServerPlayer.doTick().
         player.connection.resetPosition();

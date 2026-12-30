@@ -1,6 +1,7 @@
 package ru.spark108.skyblock.gui.client.screen;
 
 import ru.spark108.skyblock.gui.client.ui.UiEditBox;
+import ru.spark108.skyblock.gui.client.screen.info.AllTeamsScreen;
 import ru.spark108.skyblock.client.screens.ChoosePaletteScreen;
 import ru.spark108.skyblock.data.Team;
 import ru.spark108.skyblock.template.ConfiguredTemplate;
@@ -12,7 +13,6 @@ import ru.spark108.skyblock.util.SkyComponents;
 import ru.spark108.skyblock.SkyBlock;
 import ru.spark108.skyblock.gui.client.ui.Ui;
 import ru.spark108.skyblock.gui.util.ComponentBuilder;
-import ru.spark108.skyblock.gui.util.TextHelper;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -27,7 +27,9 @@ import java.util.*;
 public class CreateTeamScreen extends BaseScreen {
 
     private static final int PAGE_SIZE = 6;
-    private static final int PREVIEW_SIZE = 106;
+    private static final int TOP = 34;
+    private static final int OPTIONS_TOP = TOP + 22;
+    private static final Component ACCESS_COMPONENT = ComponentBuilder.text("protection.access");
     private static final Component NAME_COMPONENT = ComponentBuilder.text("name");
     private static final Component TEMPLATE_COMPONENT = ComponentBuilder.raw("template");
     private static final Component SETTINGS_COMPONENT = ComponentBuilder.text("settings");
@@ -43,6 +45,7 @@ public class CreateTeamScreen extends BaseScreen {
     private final Map<String, Button> visibleOptions = new HashMap<>();
     private final List<String> templates;
     private final RegistryAccess registryAccess;
+    private final AllTeamsScreen previous;
     private String currTemplate;
     private String teamName;
     private boolean pickingTemplate;
@@ -56,12 +59,52 @@ public class CreateTeamScreen extends BaseScreen {
         super(TITLE, 308, 232);
         this.templates = TemplateLoader.getTemplateNames();
         Minecraft minecraft = Minecraft.getInstance();
+        this.previous = minecraft.screen instanceof AllTeamsScreen directory ? directory : null;
         this.registryAccess = minecraft.level != null ? minecraft.level.registryAccess() : null;
         this.teamName = minecraft.player != null ? minecraft.player.getGameProfile().getName() : "";
     }
 
     public static void open() {
         Minecraft.getInstance().setScreen(new CreateTeamScreen());
+    }
+
+    @Override
+    protected boolean wideLayout() {
+        return true;
+    }
+
+    @Override
+    public void onClose() {
+        if (this.previous == null) super.onClose();
+        else this.minecraft.setScreen(this.previous);
+    }
+
+    private int previewWidth() {
+        return (this.xSize - 30) * 2 / 5;
+    }
+
+    private int previewHeight() {
+        return this.ySize - 10 - TOP - (this.palette.visible ? 24 : 0);
+    }
+
+    private int previewSize() {
+        return Math.min(this.previewWidth() - 6, this.previewHeight() - 28);
+    }
+
+    private int optionsLeft() {
+        return this.previewWidth() + 20;
+    }
+
+    private int optionsWidth() {
+        return this.xSize - 10 - this.optionsLeft();
+    }
+
+    private int actionTop() {
+        return this.ySize - 30;
+    }
+
+    private void pickTemplate() {
+        this.openPage(true, this.templates.indexOf(this.currTemplate) / PAGE_SIZE);
     }
 
     @Override
@@ -74,15 +117,18 @@ public class CreateTeamScreen extends BaseScreen {
         }
 
         if (this.currTemplate == null) this.currTemplate = this.templates.getFirst();
-        this.addRenderableWidget(Ui.tab(this.x(10), this.y(26), 144, 18, SETTINGS_COMPONENT, !this.pickingTemplate,
+        int left = this.optionsLeft();
+        int half = (this.optionsWidth() - 4) / 2;
+        int right = this.optionsWidth() - half - 4;
+        this.addRenderableWidget(Ui.tab(this.x(left), this.y(TOP), half, 18, SETTINGS_COMPONENT, !this.pickingTemplate,
                 () -> this.openPage(false, 0)));
-        this.addRenderableWidget(Ui.tab(this.x(154), this.y(26), 144, 18, TEMPLATE_COMPONENT, this.pickingTemplate,
-                () -> this.openPage(true, this.templates.indexOf(this.currTemplate) / PAGE_SIZE)));
+        this.addRenderableWidget(Ui.tab(this.x(left + half + 4), this.y(TOP), right, 18, TEMPLATE_COMPONENT,
+                this.pickingTemplate, this::pickTemplate));
         this.visibleOptions.clear();
         if (this.pickingTemplate) this.addTemplates();
         else this.addSettings();
 
-        this.palette = this.addRenderableWidget(Ui.button(this.x(10), this.y(180), 110, 18,
+        this.palette = this.addRenderableWidget(Ui.button(this.x(10), this.y(this.actionTop()), this.previewWidth(), 20,
                 ComponentBuilder.text("palette"), () -> {
                     ConfiguredTemplate template = this.structureCache.get(this.currTemplate);
                     if (template != null && template.canSelectPalette()) {
@@ -92,8 +138,8 @@ public class CreateTeamScreen extends BaseScreen {
                 }));
         this.palette.setTooltip(Tooltip.create(SkyComponents.SCREEN_SELECT_PALETTE));
         this.updatePreview();
-        this.addRenderableWidget(Ui.button(this.x(10), this.y(205), 142, 18, CREATE, this::create));
-        this.addRenderableWidget(Ui.button(this.x(156), this.y(205), 142, 18, ABORT, this::onClose));
+        this.addRenderableWidget(Ui.primary(this.x(left), this.y(this.actionTop()), half, 20, CREATE, this::create));
+        this.addRenderableWidget(Ui.button(this.x(left + half + 4), this.y(this.actionTop()), right, 20, ABORT, this::onClose));
     }
 
     private void create() {
@@ -113,22 +159,33 @@ public class CreateTeamScreen extends BaseScreen {
     }
 
     private void addSettings() {
-        UiEditBox name = new UiEditBox(this.font, this.x(126), this.y(67), 172, 20, NAME_COMPONENT);
+        int left = this.x(this.optionsLeft());
+        int width = this.optionsWidth();
+        int height = this.ySize / 10;
+        UiEditBox name = new UiEditBox(this.font, left, this.y(OPTIONS_TOP + 19), width, height, NAME_COMPONENT);
         name.setMaxLength(Team.MAX_NAME_LENGTH);
         name.setValue(this.teamName);
         name.setResponder(value -> this.teamName = value);
         this.addRenderableWidget(name);
-        this.addRenderableWidget(Ui.toggle(this.x(126), this.y(97), 172, 20, ALLOW_VISITS,
+        this.addRenderableWidget(Ui.toggle(left, this.y(this.accessTop() + 14), width, height, ALLOW_VISITS,
                 () -> this.allowVisits, () -> this.allowVisits = !this.allowVisits));
-        this.addRenderableWidget(Ui.toggle(this.x(126), this.y(121), 172, 20, ALLOW_REQUESTS,
+        this.addRenderableWidget(Ui.toggle(left, this.y(this.accessTop() + 18 + height), width, height, ALLOW_REQUESTS,
                 () -> this.allowJoinRequests, () -> this.allowJoinRequests = !this.allowJoinRequests));
+    }
+
+    private int accessTop() {
+        return OPTIONS_TOP + (this.actionTop() - OPTIONS_TOP) * 2 / 5;
     }
 
     private void addTemplates() {
         int start = this.page * PAGE_SIZE;
+        int left = this.x(this.optionsLeft());
+        int width = this.optionsWidth();
+        int available = this.actionTop() - 4 - OPTIONS_TOP - (this.templates.size() > PAGE_SIZE ? 22 : 0);
+        int step = available / PAGE_SIZE;
         for (int i = 0; i < PAGE_SIZE && start + i < this.templates.size(); i++) {
             String id = this.templates.get(start + i);
-            Button option = this.addRenderableWidget(Ui.segment(this.x(126), this.y(49 + 21 * i), 172, 19,
+            Button option = this.addRenderableWidget(Ui.segment(left, this.y(OPTIONS_TOP + i * step), width, step - 2,
                     Component.empty(), () -> this.currTemplate.equals(id), () -> {
                         if (this.paletteIndex.isPresent()) this.renderStructureCache.remove(this.currTemplate);
                         this.paletteIndex = Optional.empty();
@@ -139,9 +196,9 @@ public class CreateTeamScreen extends BaseScreen {
             this.updateOption(id, option);
         }
         if (this.templates.size() > PAGE_SIZE) {
-            this.addRenderableWidget(Ui.button(this.x(126), this.y(180), 45, 18, Component.literal("<"),
+            this.addRenderableWidget(Ui.button(left, this.y(this.actionTop() - 22), 38, 18, Component.literal("<"),
                     () -> this.openPage(true, this.page - 1))).active = this.page > 0;
-            this.addRenderableWidget(Ui.button(this.x(253), this.y(180), 45, 18, Component.literal(">"),
+            this.addRenderableWidget(Ui.button(left + width - 38, this.y(this.actionTop() - 22), 38, 18, Component.literal(">"),
                     () -> this.openPage(true, this.page + 1))).active = start + PAGE_SIZE < this.templates.size();
         }
     }
@@ -156,7 +213,7 @@ public class CreateTeamScreen extends BaseScreen {
         ConfiguredTemplate template = this.metadata(id);
         String name = template == null ? id : template.getNameComponent().getString();
         String description = template == null ? "" : template.getDescriptionComponent().getString();
-        option.setMessage(Component.literal(TextHelper.shorten(this.font, name, 162)));
+        option.setMessage(Component.literal(name));
         option.setTooltip(Tooltip.create(Component.literal(description.isBlank() ? name : name + "\n" + description)));
     }
 
@@ -166,7 +223,8 @@ public class CreateTeamScreen extends BaseScreen {
         if (template == null) {
             if (this.pending.add(this.currTemplate)) SkyBlock.getNetwork().requestTemplateFromServer(this.currTemplate);
         } else {
-            this.renderStructureCache.computeIfAbsent(this.currTemplate, key -> this.renderer(template));
+            TemplatePreviewRenderer renderer = this.renderStructureCache.computeIfAbsent(this.currTemplate, key -> this.renderer(template));
+            renderer.setArea(new TemplatePreviewRenderer.Area(this.previewSize()));
         }
     }
 
@@ -174,30 +232,46 @@ public class CreateTeamScreen extends BaseScreen {
     public void renderBackground(@Nonnull GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.renderBackground(g, mouseX, mouseY, partialTick);
         this.renderTitle(g);
+        int left = this.x(this.optionsLeft());
+        int width = this.optionsWidth();
         if (!this.pickingTemplate) {
-            g.drawString(this.font, NAME_COMPONENT, this.x(127), this.y(54), Ui.theme().muted(), false);
+            Ui.text(g, NAME_COMPONENT.getString(), left + 3, this.y(OPTIONS_TOP + 5), width - 6, Ui.theme().muted());
+            Ui.text(g, ACCESS_COMPONENT.getString(), left + 3, this.y(this.accessTop()), width - 6, Ui.theme().muted());
         } else if (this.templates.size() > PAGE_SIZE) {
             String status = (this.page + 1) + " / " + Math.ceilDiv(this.templates.size(), PAGE_SIZE);
-            g.drawString(this.font, status, this.x(212 - this.font.width(status) / 2), this.y(185), Ui.theme().muted(), false);
+            Ui.center(g, status, left + 40, this.y(this.actionTop() - 17), width - 80, Ui.theme().muted());
         }
-        Ui.row(g, this.x(10), this.y(49), 110, 126, false);
+        this.renderPreview(g);
+    }
+
+    private void renderPreview(GuiGraphics g) {
+        int left = this.x(10);
+        int top = this.y(TOP);
+        int width = this.previewWidth();
+        int height = this.previewHeight();
+        Ui.row(g, left, top, width, height, false);
         ConfiguredTemplate template = this.metadata(this.currTemplate);
         String label = template == null ? this.currTemplate : template.getNameComponent().getString();
-        String shortName = TextHelper.shorten(this.font, label, 102);
-        g.drawString(this.font, shortName, this.x(65 - this.font.width(shortName) / 2), this.y(161), Ui.theme().accent(), false);
+        Ui.center(g, label, left + 6, top + height - 18, width - 12, Ui.theme().accent());
         TemplatePreviewRenderer renderer = this.renderStructureCache.get(this.currTemplate);
         if (renderer != null) {
-            g.enableScissor(this.x(11), this.y(50), this.x(119), this.y(159));
+            int size = this.previewSize();
+            g.enableScissor(left + 2, top + 2, left + width - 2, top + height - 22);
             g.pose().pushPose();
-            g.pose().translate(this.x(12), this.y(51), 0);
-            renderer.render(g);
-            g.pose().popPose();
-            g.disableScissor();
+            try {
+                g.pose().translate(left + (width - size) / 2, top + (height - 22 - size) / 2, 0);
+                renderer.render(g);
+            } finally {
+                g.pose().popPose();
+                g.disableScissor();
+            }
+        } else {
+            Ui.center(g, "…", left, top + height / 2 - 15, width, Ui.theme().muted());
         }
     }
 
     private TemplatePreviewRenderer renderer(ConfiguredTemplate template) {
-        return new TemplatePreviewRenderer(new TemplatePreview(template), new TemplatePreviewRenderer.Area(PREVIEW_SIZE));
+        return new TemplatePreviewRenderer(new TemplatePreview(template), new TemplatePreviewRenderer.Area(this.previewSize()));
     }
 
     private void resetPaletteIndex() {
@@ -210,7 +284,7 @@ public class CreateTeamScreen extends BaseScreen {
     private void setPaletteIndex(ConfiguredTemplate template, int index) {
         this.paletteIndex = Optional.of(index);
         this.renderStructureCache.put(this.currTemplate, new TemplatePreviewRenderer(
-                new TemplatePreview(template), new TemplatePreviewRenderer.Area(PREVIEW_SIZE), this.registryAccess, index));
+                new TemplatePreview(template), new TemplatePreviewRenderer.Area(this.previewSize()), this.registryAccess, index));
     }
 
     public void addStructureToCache(String name, ConfiguredTemplate template) {

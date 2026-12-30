@@ -8,7 +8,6 @@ public class TeamCommandBase {
 
     public static ArgumentBuilder<CommandSourceStack, ?> register() {
         return Commands.literal("team")
-                .then(EditTeamSpawnsCommand.register())
                 .then(RenameTeamCommand.register())
                 .then(ToggleTeamSettingsCommand.registerAllowVisit())
                 .then(ToggleTeamSettingsCommand.registerAllowRequest())

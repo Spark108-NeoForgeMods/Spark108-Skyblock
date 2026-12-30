@@ -60,22 +60,27 @@ public class PermissionsConfig {
         @Config("Dimensions in this list are not allowed for executing teleportation commands. Inverted behaviour if you set \"allow_list\" to true.")
         public static ResourceList teleportationDimensions = ResourceList.DENY_LIST;
 
+        @Config({"Seconds between successful player teleports. Zero disables the cooldown.",
+                "LuckPerms meta: ru.spark108.skyblock.teleport.cooldown (seconds). Operators and administrators bypass both timers.",
+                "At the default of 180 seconds, customized legacy Cooldowns values below still apply."})
+        @IntRange(min = 0, max = Integer.MAX_VALUE / 20)
+        public static int cooldownSeconds = 180;
+
+        @Config({"Seconds to wait before teleporting. Zero makes teleportation immediate.",
+                "LuckPerms meta: ru.spark108.skyblock.teleport.delay (seconds)."})
+        @IntRange(min = 0, max = Integer.MAX_VALUE / 20)
+        public static int delaySeconds = 3;
+
         public static class Cooldowns {
 
-            @Config("Cooldown in ticks for teleporting to spawn. [default: 3600 = 3min]")
+            @Config("Legacy spawn cooldown in ticks. Keep 3600 to use cooldownSeconds.")
             public static int spawnCooldown = 3600;
 
-            @Config("Cooldown in ticks for visiting other islands. [default: 3600 = 3min]")
+            @Config("Legacy visit cooldown in ticks. Keep 3600 to use cooldownSeconds.")
             public static int visitCooldown = 3600;
 
-            @Config("Cooldown in ticks for teleporting back home. [default: 3600 = 3min]")
+            @Config("Legacy home cooldown in ticks. Keep 3600 to use cooldownSeconds.")
             public static int homeCooldown = 3600;
         }
-    }
-
-    public static class Spawns {
-
-        @Config("The range from island center for possible spawns to add. [default: 50]")
-        public static int range = 50;
     }
 }

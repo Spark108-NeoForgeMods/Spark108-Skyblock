@@ -1,6 +1,7 @@
 package ru.spark108.skyblock.network;
 
 import ru.spark108.skyblock.SkyBlock;
+import ru.spark108.skyblock.gui.network.handler.SyncIslandLevel;
 import ru.spark108.skyblock.data.SkyblockSavedData;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
@@ -14,7 +15,6 @@ import net.neoforged.neoforge.network.registration.HandlerThread;
 import org.moddingx.libx.network.PacketHandler;
 
 import javax.annotation.Nonnull;
-import java.util.UUID;
 
 public class SkyblockDataUpdateHandler extends PacketHandler<SkyblockDataUpdateHandler.Message> {
 
@@ -26,25 +26,18 @@ public class SkyblockDataUpdateHandler extends PacketHandler<SkyblockDataUpdateH
 
     @Override
     public void handle(Message msg, IPayloadContext ctx) {
-        SkyblockSavedData.updateClient(msg.data);
+        SyncIslandLevel.clear();
+        SkyblockSavedData.updateClient(SkyblockSavedData.load(msg.data, msg.data.getBoolean("MultiDimensional")));
     }
 
-    public record Message(SkyblockSavedData data, UUID player) implements CustomPacketPayload {
+    public record Message(CompoundTag data) implements CustomPacketPayload {
 
         public static final StreamCodec<RegistryFriendlyByteBuf, Message> CODEC = StreamCodec.of(
-                (buffer, msg) -> {
-                    buffer.writeNbt(msg.data.saveForPlayer(msg.player));
-                    buffer.writeUUID(msg.player);
-                },
+                (buffer, msg) -> buffer.writeNbt(msg.data),
                 buffer -> {
                     Tag tag = buffer.readNbt(NbtAccounter.unlimitedHeap());
-                    if (!(tag instanceof CompoundTag ctag)) {
-                        throw new IllegalStateException("There's something weird happening when updating Skyblock data: " + tag);
-                    }
-
-                    boolean multiDimensional = ctag.getBoolean("MultiDimensional");
-                    SkyblockSavedData data = SkyblockSavedData.load(ctag, multiDimensional);
-                    return new SkyblockDataUpdateHandler.Message(data, buffer.readUUID());
+                    if (!(tag instanceof CompoundTag data)) throw new IllegalStateException("Invalid SkyBlock snapshot");
+                    return new Message(data);
                 }
         );
 

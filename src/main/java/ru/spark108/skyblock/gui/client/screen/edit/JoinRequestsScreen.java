@@ -20,9 +20,9 @@ public class JoinRequestsScreen extends PlayerListScreen {
 
     @Override
     protected void addActions() {
-        this.acceptButton = this.action(10, 92, ComponentBuilder.button("accept"), () -> this.submit(true));
-        this.denyButton = this.action(106, 92, ComponentBuilder.button("deny"), () -> this.submit(false));
-        this.addBack(202);
+        this.acceptButton = this.action(0, 3, Action.PRIMARY, ComponentBuilder.button("accept"), () -> this.submit(true));
+        this.denyButton = this.action(1, 3, Action.DANGER, ComponentBuilder.button("deny"), () -> this.submit(false));
+        this.addBack(3);
     }
 
     private void submit(boolean accept) {

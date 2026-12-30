@@ -16,10 +16,12 @@ final class IslandLuckPerms {
 
     private IslandLuckPerms() {}
 
-    static boolean has(ServerPlayer player, String key) {
+    static boolean has(ServerPlayer player, String key, boolean fallback) {
         try {
             User user = LuckPermsProvider.get().getUserManager().getUser(player.getUUID());
-            return user != null && user.getCachedData().getPermissionData().checkPermission(key).asBoolean();
+            if (user == null) return false;
+            var result = user.getCachedData().getPermissionData().checkPermission(key);
+            return result == net.luckperms.api.util.Tristate.UNDEFINED ? fallback : result.asBoolean();
         } catch (IllegalStateException unavailable) {
             return false;
         }

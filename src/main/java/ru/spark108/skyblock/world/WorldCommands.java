@@ -14,6 +14,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import ru.spark108.skyblock.data.SkyblockSavedData;
 import ru.spark108.skyblock.data.Team;
+import ru.spark108.skyblock.gui.permissions.PermissionBridge;
 import ru.spark108.skyblock.protection.IslandAccess;
 
 import javax.annotation.Nullable;
@@ -77,7 +78,11 @@ public final class WorldCommands {
             ctx.getSource().sendFailure(Component.literal("Перейдите в отдельный мир своего острова"));
             return 0;
         }
-        Component error = change(player, team, action, value, IslandAccess.bypass(player));
+        if (!IslandAccess.manage(player, team) && !PermissionBridge.canManage(player, team, PermissionBridge.Node.WORLD)) {
+            ctx.getSource().sendFailure(Component.literal("Недостаточно прав для изменения мира острова"));
+            return 0;
+        }
+        Component error = change(player, team, action, value);
         if (error == null) return show(ctx);
         ctx.getSource().sendFailure(error);
         return 0;
@@ -90,15 +95,17 @@ public final class WorldCommands {
         if (team == null || !team.getId().equals(teamId) || !player.level().dimension().location().equals(dimension)) {
             return Component.literal("Вы уже покинули этот мир острова");
         }
-        return change(player, team, action, value, false);
+        if (!PermissionBridge.canManage(player, team, PermissionBridge.Node.WORLD)) {
+            return Component.literal("Недостаточно прав для изменения мира острова");
+        }
+        return change(player, team, action, value);
     }
 
     @Nullable
-    private static Component change(ServerPlayer player, Team team, String action, String value, boolean bypass) {
+    private static Component change(ServerPlayer player, Team team, String action, String value) {
         var level = player.serverLevel();
-        if (!bypass && (!team.policy().isOwner(player.getUUID()) || !team.hasPlayer(player)
-                || SkyblockSavedData.get(level).getTeamFromPlayer(player) != team)) {
-            return Component.literal("Изменять мир острова может только его владелец");
+        if (team.hasPlayer(player) && SkyblockSavedData.get(level).getTeamFromPlayer(player) != team) {
+            return Component.literal("Проверьте привязку игрока к острову");
         }
         var dimension = level.dimension().location();
         var type = level.dimensionType();

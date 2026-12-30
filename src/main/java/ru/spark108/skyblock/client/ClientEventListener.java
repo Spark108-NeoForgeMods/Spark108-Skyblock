@@ -31,6 +31,7 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
+import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterPresetEditorsEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
@@ -47,6 +48,11 @@ public class ClientEventListener {
         NeoForge.EVENT_BUS.addListener(ClientEventListener::onKeyInput);
         NeoForge.EVENT_BUS.addListener(ClientEventListener::registerClientCommands);
         NeoForge.EVENT_BUS.addListener(ClientEventListener::renderBoundingBox);
+    }
+
+    @SubscribeEvent
+    public void registerGuiLayers(RegisterGuiLayersEvent event) {
+        event.registerAboveAll(SkyBlock.getInstance().resource("island_name"), IslandNameHud::render);
     }
 
     @SubscribeEvent
@@ -75,9 +81,9 @@ public class ClientEventListener {
     }
 
     private static void registerClientCommands(RegisterClientCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("skyblock")
-                .then(OpenDumpScreen.register())
-        );
+        for (String alias : SkyBlock.COMMAND_ALIASES) {
+            event.getDispatcher().register(Commands.literal(alias).then(OpenDumpScreen.register()));
+        }
     }
 
     private static void renderBoundingBox(RenderLevelStageEvent event) {

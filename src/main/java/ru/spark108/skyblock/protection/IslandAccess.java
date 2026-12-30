@@ -70,12 +70,22 @@ public final class IslandAccess {
     }
 
     public static boolean has(ServerPlayer player, String node) {
-        return !(player instanceof FakePlayer) && ModList.get().isLoaded("luckperms") && IslandLuckPerms.has(player, node);
+        return has(player, node, false);
+    }
+
+    public static boolean has(ServerPlayer player, String node, boolean fallback) {
+        return !(player instanceof FakePlayer) && ModList.get().isLoaded("luckperms")
+                && IslandLuckPerms.has(player, node, fallback);
+    }
+
+    public static boolean administrator(ServerPlayer player) {
+        return !(player instanceof FakePlayer) && (player.server.getPlayerList().isOp(player.getGameProfile())
+                || has(player, "ru.spark108.skyblockgui.admin"));
     }
 
     public static boolean bypass(Player player) {
         return player instanceof ServerPlayer serverPlayer && !(player instanceof FakePlayer)
-                && (serverPlayer.hasPermissions(3) || has(serverPlayer, "ru.spark108.skyblock.admin.bypass"));
+                && (administrator(serverPlayer) || has(serverPlayer, "ru.spark108.skyblock.admin.bypass"));
     }
 
     public static boolean manage(ServerPlayer player, Team team) {
@@ -83,7 +93,8 @@ public final class IslandAccess {
     }
 
     public static boolean canVisit(ServerPlayer player, Team team) {
-        if (team.isSpawn() || team.hasPlayer(player) || bypass(player)) return true;
+        if (team.isSpawn() || team.hasPlayer(player) || bypass(player)
+                || has(player, "ru.spark108.skyblockgui.moderator.visit")) return true;
         UUID id = player.getUUID();
         return !team.policy().banned().contains(id) && (team.allowsVisits() || team.policy().trusted().contains(id));
     }
@@ -102,7 +113,7 @@ public final class IslandAccess {
         if (team.isSpawn()) return;
         if (team.policy().owner() != null && ModList.get().isLoaded("luckperms")) {
             IslandLuckPerms.refresh(server, team);
-        } else if (team.policy().recalculate(System.currentTimeMillis())) {
+        } else if (team.policy().updatePermission(0, System.currentTimeMillis())) {
             team.updateLastChanged();
         }
     }

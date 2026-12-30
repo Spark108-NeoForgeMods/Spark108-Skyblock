@@ -1,12 +1,10 @@
 package ru.spark108.skyblock.gui.client.screen.info;
 
-import ru.spark108.skyblock.config.common.PermissionsConfig;
 import ru.spark108.skyblock.data.SkyMeta;
 import ru.spark108.skyblock.data.SkyblockSavedData;
 import ru.spark108.skyblock.data.Team;
 import ru.spark108.skyblock.permissions.PermissionManager;
 import ru.spark108.skyblock.gui.permissions.PermissionBridge;
-import ru.spark108.skyblock.util.RandomUtility;
 import ru.spark108.skyblock.util.SkyComponents;
 import ru.spark108.skyblock.SkyBlock;
 import ru.spark108.skyblock.gui.client.screen.BaseScreen;
@@ -29,7 +27,6 @@ public class TeamInfoScreen extends BaseScreen {
 
     private static final MutableComponent CONFIG_SELF_MANAGEMENT = SkyComponents.DISABLED_JOIN_REQUEST;
     private static final MutableComponent TEAM_JOIN_REQUESTS = SkyComponents.DISABLED_TEAM_JOIN_REQUEST;
-    private static final MutableComponent CONFIG_ALLOW_VISITS = SkyComponents.DISABLED_TEAM_VISIT;
     private static final MutableComponent TEAM_ALLOW_VISITS = SkyComponents.DISABLED_VISIT_TEAM;
     private static final MutableComponent USER_HAS_TEAM = SkyComponents.ERROR_USER_HAS_TEAM;
     private static final MutableComponent VISIT_TEAM = ComponentBuilder.text("visit_team");
@@ -68,15 +65,7 @@ public class TeamInfoScreen extends BaseScreen {
         this.visitButton = Button.builder(VISIT_TEAM, button -> SkyBlock.getNetwork().teleportToTeam(this.team, SkyMeta.TeleportType.VISIT))
                 .bounds(this.x(156), this.y(30), 142, 20)
                 .build(Ui::button);
-        //noinspection DataFlowIssue
-        if (!PermissionBridge.INSTANCE.mayBypassLimitation(this.minecraft.player)) {
-            if (!PermissionBridge.INSTANCE.hasPermission(this.minecraft.player, PermissionManager.Permission.TELEPORT_TO_VISITING_ISLAND)) {
-                this.visitButton.setTooltip(Tooltip.create(CONFIG_ALLOW_VISITS));
-            } else if (!PermissionBridge.canVisit(this.minecraft.player, this.team)) {
-                this.visitButton.setTooltip(Tooltip.create(TEAM_ALLOW_VISITS));
-            }
-        }
-        this.visitButton.active = PermissionBridge.INSTANCE.hasPermission(this.minecraft.player, PermissionManager.Permission.TELEPORT_TO_VISITING_ISLAND) && PermissionBridge.canVisit(this.minecraft.player, this.team);
+        this.updateVisit(this.minecraft.player);
         this.addRenderableWidget(this.visitButton);
 
         this.addRenderableWidget(Button.builder(PREV_SCREEN_COMPONENT, button -> Minecraft.getInstance().setScreen(this.prev))
@@ -106,35 +95,19 @@ public class TeamInfoScreen extends BaseScreen {
         if (snapshot != this.team) {
             this.team = snapshot;
             this.rebuildWidgets();
+            return;
         }
+        this.updateVisit(player);
+    }
 
+    private void updateVisit(Player player) {
         if (!PermissionBridge.canVisit(player, this.team)) {
             this.visitButton.setTooltip(Tooltip.create(TEAM_ALLOW_VISITS));
             this.visitButton.active = false;
             return;
         }
 
-        if (PermissionBridge.INSTANCE.mayBypassLimitation(player)) {
-            this.visitButton.setTooltip(null);
-            this.visitButton.active = true;
-            return;
-        }
-
-        if (!PermissionBridge.INSTANCE.hasPermission(player, PermissionManager.Permission.TELEPORT_TO_VISITING_ISLAND)) {
-            return;
-        }
-
-        SkyMeta metaInfo = data.getOrCreateMetaInfo(player);
-        if (metaInfo.canTeleport(SkyMeta.TeleportType.VISIT, level.getGameTime())) {
-            this.visitButton.setTooltip(null);
-            this.visitButton.active = true;
-            return;
-        }
-
-        this.visitButton.setTooltip(Tooltip.create(SkyComponents.ERROR_COOLDOWN.apply(
-                RandomUtility.formattedCooldown(PermissionsConfig.Teleports.Cooldowns.visitCooldown - (level.getGameTime() - metaInfo.getLastTeleport(SkyMeta.TeleportType.VISIT)))
-        )));
-        this.visitButton.active = false;
+        AllTeamsScreen.updateTeleport(player, this.visitButton, SkyMeta.TeleportType.VISIT);
     }
 
     private boolean alreadySentJoinRequest() {

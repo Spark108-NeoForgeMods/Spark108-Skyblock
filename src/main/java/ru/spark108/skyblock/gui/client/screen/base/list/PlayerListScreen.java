@@ -3,6 +3,9 @@ package ru.spark108.skyblock.gui.client.screen.base.list;
 import com.mojang.authlib.GameProfile;
 import ru.spark108.skyblock.gui.client.screen.BaseScreen;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.PlayerFaceRenderer;
+import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.network.chat.Component;
 import ru.spark108.skyblock.client.GameProfileCache;
 
@@ -23,6 +26,13 @@ public abstract class PlayerListScreen extends SelectableListScreen<GameProfile>
     @Override
     protected Component label(GameProfile value) {
         return Component.literal(value.getName());
+    }
+
+    @Override
+    protected void renderIcon(GuiGraphics g, GameProfile value, int x, int y) {
+        var connection = this.minecraft.getConnection();
+        var info = connection == null ? null : connection.getPlayerInfo(value.getId());
+        PlayerFaceRenderer.draw(g, info == null ? DefaultPlayerSkin.get(value) : info.getSkin(), x, y, 12);
     }
 
     @Override

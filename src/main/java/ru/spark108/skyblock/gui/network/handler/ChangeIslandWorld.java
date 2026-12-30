@@ -42,7 +42,7 @@ public final class ChangeIslandWorld extends PacketHandler<ChangeIslandWorld.Mes
         Component failure;
         if (team == null) {
             failure = SkyComponents.ERROR_TEAM_NOT_EXIST;
-        } else if (!PermissionBridge.canManage(player, team, PermissionBridge.Node.SETTINGS)) {
+        } else if (!PermissionBridge.canManage(player, team, PermissionBridge.Node.WORLD)) {
             failure = ComponentBuilder.text("missing_permissions");
         } else {
             long before = team.getLastChanged();

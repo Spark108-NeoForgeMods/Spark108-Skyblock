@@ -51,20 +51,7 @@ final class RegionCounts {
                         long key = ChunkPos.asLong(x, z);
                         if (loaded.test(key)) continue;
                         if (store != null) {
-                            java.util.Optional<CompoundTag> saved;
-                            try {
-                                // Closing a dynamic dimension can drop pending reads. Never pin the only reader.
-                                saved = store.read(new ChunkPos(x, z)).get(30, TimeUnit.SECONDS);
-                            } catch (InterruptedException cancelled) {
-                                Thread.currentThread().interrupt();
-                                return;
-                            } catch (ExecutionException | TimeoutException failure) {
-                                throw new IOException("Cannot read " + path + " at " + x + "," + z, failure);
-                            }
-                            if (saved.isPresent()) {
-                                var tally = count(saved.get(), watched);
-                                if (!tally.blocks.isEmpty()) accept.accept(key, tally);
-                            }
+                            readQueued(store, key, watched, accept);
                             continue;
                         }
                         if ((locations[i] >>> 8) < 2) throw new IOException("Invalid region offset in " + path);
@@ -95,6 +82,24 @@ final class RegionCounts {
         }
     }
 
+    /** The I/O worker serves pending writes even before the region file header contains the chunk. */
+    static <T> void readQueued(ChunkStorage store, long key, Map<String, T> watched,
+                               BiConsumer<Long, IslandCounts.Tally<T>> accept) throws IOException {
+        var pos = new ChunkPos(key);
+        try {
+            // Closing a dynamic dimension can drop pending reads. Never pin the only reader.
+            var saved = store.read(pos).get(30, TimeUnit.SECONDS);
+            if (saved.isPresent()) {
+                var tally = count(saved.get(), watched);
+                if (!tally.blocks.isEmpty()) accept.accept(key, tally);
+            }
+        } catch (InterruptedException cancelled) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException failure) {
+            throw new IOException("Cannot read saved island chunk " + pos, failure);
+        }
+    }
+
     static <T> IslandCounts.Tally<T> count(CompoundTag chunk, Map<String, T> watched) {
         IslandCounts.Tally<T> counts = new IslandCounts.Tally<>();
         for (Tag section : chunk.getList("sections", Tag.TAG_COMPOUND)) {
@@ -114,10 +119,12 @@ final class RegionCounts {
             }
             int bits = Math.max(4, 32 - Integer.numberOfLeadingZeros(index.size() - 1));
             SimpleBitStorage storage = new SimpleBitStorage(bits, 4096, states.getLongArray("data"));
-            storage.getAll(id -> {
+            int[] frequencies = new int[index.size()];
+            storage.getAll(id -> frequencies[id]++);
+            for (int id = 0; id < frequencies.length; id++) {
                 T block = index.get(id);
-                if (block != null) counts.add(block, 1);
-            });
+                if (block != null && frequencies[id] != 0) counts.add(block, frequencies[id]);
+            }
         }
         for (Tag entry : chunk.getList("block_entities", Tag.TAG_COMPOUND)) {
             CompoundTag be = (CompoundTag)entry;

@@ -64,7 +64,7 @@ public class Team {
     public static final ResourceKey<Level> SPAWN_LEVEL_KEY = ResourceKey.create(Registries.DIMENSION, ResourceLocation.fromNamespaceAndPath(SkyBlock.MOD_ID, "spawn"));
 
     private final SkyblockSavedData data;
-    private final IslandPolicy policy = new IslandPolicy();
+    private final IslandPolicy policy;
     private final Map<ResourceLocation, IslandWorldSettings> worlds = new ConcurrentHashMap<>();
 
     public IslandWorldSettings worldSettings(ResourceLocation dimension) {
@@ -89,8 +89,8 @@ public class Team {
     }
     private final Set<UUID> players = new CopyOnWriteArraySet<>();
     private final Set<UUID> joinRequests = new CopyOnWriteArraySet<>();
-    private final Set<TemplatesConfig.Spawn> possibleSpawns = new CopyOnWriteArraySet<>();
-    private final Set<TemplatesConfig.Spawn> defaultPossibleSpawns = new CopyOnWriteArraySet<>();
+    private Set<TemplatesConfig.Spawn> possibleSpawns = Set.of();
+    private Set<TemplatesConfig.Spawn> defaultPossibleSpawns = Set.of();
     private final Map<String, Set<PlacedSpread>> placedSpreads = new ConcurrentHashMap<>();
 
     private ResourceKey<Level> teamLevelKey;
@@ -114,6 +114,7 @@ public class Team {
 
     public Team(SkyblockSavedData data, IslandPos island, UUID teamId) {
         this.data = data;
+        this.policy = new IslandPolicy(data::questRadius);
         this.island = island;
         this.teamId = teamId;
         this.allowVisits = false;
@@ -212,45 +213,57 @@ public class Team {
     }
 
     public Set<TemplatesConfig.Spawn> getPossibleSpawns() {
-        return Set.copyOf(this.possibleSpawns);
+        return this.possibleSpawns;
     }
 
     public Set<TemplatesConfig.Spawn> getDefaultPossibleSpawns() {
-        return Set.copyOf(this.defaultPossibleSpawns);
+        return this.defaultPossibleSpawns;
+    }
+
+    public TemplatesConfig.Spawn getSpawnPoint() {
+        return this.preferredSpawn(this.possibleSpawns);
     }
 
     public void setPossibleSpawns(Collection<TemplatesConfig.Spawn> spawns) {
-        this.possibleSpawns.clear();
-        this.defaultPossibleSpawns.clear();
-        this.possibleSpawns.addAll(spawns);
-        this.defaultPossibleSpawns.addAll(spawns);
+        this.possibleSpawns = this.isSpawn() ? Set.copyOf(spawns) : Set.of(this.preferredSpawn(spawns));
+        this.defaultPossibleSpawns = this.possibleSpawns;
         this.updateLastChanged();
     }
 
-    public void addPossibleSpawn(TemplatesConfig.Spawn spawn) {
-        this.possibleSpawns.add(spawn);
-        this.updateLastChanged();
+    // Templates use sets, so their iteration order must not decide where an island starts.
+    private TemplatesConfig.Spawn preferredSpawn(Collection<TemplatesConfig.Spawn> points) {
+        BlockPos center = this.island.getCenter();
+        return points.stream().min(Comparator
+                        .comparingDouble((TemplatesConfig.Spawn point) -> point.pos().distSqr(center))
+                        .thenComparing(TemplatesConfig.Spawn::pos)
+                        .thenComparing(TemplatesConfig.Spawn::direction))
+                .orElseGet(() -> new TemplatesConfig.Spawn(center, WorldUtil.SpawnDirection.SOUTH));
     }
 
-    public void addPossibleSpawn(BlockPos pos, WorldUtil.SpawnDirection direction) {
-        this.addPossibleSpawn(new TemplatesConfig.Spawn(pos, direction));
+    private void loadSpawns(CompoundTag nbt) {
+        List<TemplatesConfig.Spawn> active = readSpawns(nbt.getList(SPAWNS, Tag.TAG_COMPOUND));
+        Set<TemplatesConfig.Spawn> defaults = Set.copyOf(readSpawns(nbt.getList(DEFAULT_SPAWNS, Tag.TAG_COMPOUND)));
+        if (this.isSpawn()) {
+            this.possibleSpawns = active.isEmpty() ? defaults : Set.copyOf(active);
+            this.defaultPossibleSpawns = defaults;
+            return;
+        }
+
+        // Old saves appended manual additions after the template's points in insertion order.
+        var home = active.reversed().stream().filter(point -> !defaults.contains(point)).findFirst()
+                .orElseGet(() -> this.preferredSpawn(active.isEmpty() ? defaults : active));
+        this.possibleSpawns = Set.of(home);
+        this.defaultPossibleSpawns = this.possibleSpawns;
     }
 
-    public boolean removePossibleSpawn(BlockPos pos) {
-        if (this.possibleSpawns.size() <= 1) {
-            return false;
+    private static List<TemplatesConfig.Spawn> readSpawns(ListTag tags) {
+        List<TemplatesConfig.Spawn> points = new ArrayList<>(tags.size());
+        for (Tag tag : tags) {
+            CompoundTag posTag = (CompoundTag) tag;
+            points.add(new TemplatesConfig.Spawn(WorldUtil.blockPosFromTag(posTag),
+                    WorldUtil.SpawnDirection.valueOf(posTag.getString(DIRECTION))));
         }
-
-        for (TemplatesConfig.Spawn possibleSpawn : this.possibleSpawns) {
-            if (possibleSpawn.pos().equals(pos)) {
-                boolean remove = this.possibleSpawns.remove(possibleSpawn);
-                this.updateLastChanged();
-
-                return remove;
-            }
-        }
-
-        return false;
+        return points;
     }
 
     public boolean allowsVisits() {
@@ -494,10 +507,14 @@ public class Team {
     }
 
     public CompoundTag serializeNBT(@Nullable UUID viewer) {
+        return this.serializeNBT(viewer, false);
+    }
+
+    public CompoundTag serializeNBT(@Nullable UUID viewer, boolean seeAccess) {
         CompoundTag nbt = new CompoundTag();
 
         nbt.putUUID(TEAM_ID, this.teamId);
-        if (!isSpawn()) nbt.put("protection", this.policy.save(viewer));
+        if (!isSpawn()) nbt.put("protection", this.policy.save(viewer, seeAccess));
         if (!worlds.isEmpty()) {
             CompoundTag settings = new CompoundTag();
             worlds.forEach((key, value) -> settings.put(key.toString(), value.save()));
@@ -588,23 +605,7 @@ public class Team {
             }
         }
 
-        ListTag spawns = nbt.getList(SPAWNS, Tag.TAG_COMPOUND);
-        this.possibleSpawns.clear();
-        for (Tag tag : spawns) {
-            CompoundTag posTag = (CompoundTag) tag;
-            BlockPos pos = WorldUtil.blockPosFromTag(posTag);
-            WorldUtil.SpawnDirection direction = WorldUtil.SpawnDirection.valueOf(posTag.getString(DIRECTION));
-            this.possibleSpawns.add(new TemplatesConfig.Spawn(pos, direction));
-        }
-
-        ListTag defaultSpawns = nbt.getList(DEFAULT_SPAWNS, Tag.TAG_COMPOUND);
-        this.defaultPossibleSpawns.clear();
-        for (Tag tag : defaultSpawns) {
-            CompoundTag posTag = (CompoundTag) tag;
-            BlockPos pos = WorldUtil.blockPosFromTag(posTag);
-            WorldUtil.SpawnDirection direction = WorldUtil.SpawnDirection.valueOf(posTag.getString(DIRECTION));
-            this.defaultPossibleSpawns.add(new TemplatesConfig.Spawn(pos, direction));
-        }
+        this.loadSpawns(nbt);
 
         ListTag joinRequests = nbt.getList(JOIN_REQUESTS, Tag.TAG_COMPOUND);
         this.joinRequests.clear();

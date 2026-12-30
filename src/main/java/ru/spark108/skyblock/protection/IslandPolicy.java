@@ -10,6 +10,7 @@ import ru.spark108.skyblock.config.common.ProtectionConfig;
 import javax.annotation.Nullable;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
+import java.util.function.ToIntFunction;
 
 public final class IslandPolicy {
     public static final List<String> FLAGS = List.of(
@@ -22,12 +23,22 @@ public final class IslandPolicy {
     private final Set<UUID> banned = new LinkedHashSet<>();
     private final Set<String> flags = new HashSet<>(ProtectionConfig.defaults);
     private UUID owner;
-    private int purchasedRadius;
+    private final ToIntFunction<UUID> ownerRewards;
+    private int questBonus;
+    private int purchasedBonus;
     private int permissionRadius;
     private int adminRadius;
     private int radius = BorderConfig.defaultRadius;
     private int previousRadius;
     private long graceUntil;
+
+    public IslandPolicy() {
+        this(id -> 0);
+    }
+
+    public IslandPolicy(ToIntFunction<UUID> ownerRewards) {
+        this.ownerRewards = ownerRewards;
+    }
 
     @Nullable public UUID owner() { return owner; }
     public boolean isOwner(UUID player) { return player != null && player.equals(owner); }
@@ -35,7 +46,9 @@ public final class IslandPolicy {
     public Set<UUID> banned() { return Collections.unmodifiableSet(banned); }
     public boolean enabled(String key) { return flags.contains(key); }
     public int radius() { return radius; }
-    public int purchasedRadius() { return purchasedRadius; }
+    /** Extra blocks owned by the island, independent of the current owner's permissions. */
+    public int purchasedRadius() { return purchasedBonus; }
+    public int questRadius() { return questBonus; }
     public int permissionRadius() { return permissionRadius; }
     public int adminRadius() { return adminRadius; }
     public long graceUntil() { return graceUntil; }
@@ -86,18 +99,30 @@ public final class IslandPolicy {
         recalculate(System.currentTimeMillis());
     }
 
-    void purchase(int value) {
-        if (value <= purchasedRadius || value > IslandBounds.MAX_RADIUS) throw new IllegalArgumentException("Invalid upgrade");
-        purchasedRadius = value;
+    private int baseRadius() {
+        return permissionRadius > 0 ? permissionRadius : BorderConfig.defaultRadius;
+    }
+
+    public boolean canPurchase(int delta) {
+        return delta > 0 && adminRadius == 0 && permissionRadius != IslandBounds.UNLIMITED
+                && (long) baseRadius() + purchasedBonus + questBonus + delta <= IslandBounds.MAX_RADIUS;
+    }
+
+    void purchase(int delta) {
+        if (!canPurchase(delta)) throw new IllegalArgumentException("Invalid radius increase");
+        purchasedBonus += delta;
         recalculate(System.currentTimeMillis());
     }
 
-    boolean recalculate(long now) {
-        int next = adminRadius != 0 ? adminRadius : permissionRadius == -1 ? -1
-                : Math.max(BorderConfig.defaultRadius, Math.max(purchasedRadius, permissionRadius));
+    public boolean recalculate(long now) {
+        int previousQuestBonus = questBonus;
+        questBonus = owner == null ? 0 : ownerRewards.applyAsInt(owner);
+        // A later rank change may hit the world limit. Keep the bonus for subsequent rank changes.
+        int next = adminRadius != 0 ? adminRadius : permissionRadius == IslandBounds.UNLIMITED ? IslandBounds.UNLIMITED
+                : Math.clamp((long) baseRadius() + purchasedBonus + questBonus, 1, IslandBounds.MAX_RADIUS);
         boolean expired = graceUntil != 0 && graceUntil <= now;
         if (expired) endGrace();
-        if (next == radius) return expired;
+        if (next == radius) return expired || previousQuestBonus != questBonus;
         if (next == -1 || (graceUntil > now && previousRadius != -1 && next >= previousRadius)) {
             endGrace();
         } else if ((radius == -1 || next < radius) && graceUntil == 0 && BorderConfig.downgradeGracePeriodDays > 0) {
@@ -114,21 +139,28 @@ public final class IslandPolicy {
     }
 
     public CompoundTag save(@Nullable UUID viewer) {
+        return save(viewer, false);
+    }
+
+    public CompoundTag save(@Nullable UUID viewer, boolean seeAccess) {
         CompoundTag tag = new CompoundTag();
         if (owner != null) tag.putUUID("owner", owner);
         tag.putInt("radius", radius);
-        tag.putInt("purchased", purchasedRadius);
+        tag.putInt("bonus", purchasedBonus);
         tag.putInt("previous", previousRadius);
         tag.putLong("grace_until", graceUntil);
         if (viewer == null) {
             tag.putInt("permission", permissionRadius);
             tag.putInt("admin", adminRadius);
+        } else {
+            // Clients do not have other players' metadata. Disk saves derive this value from SkyMeta.
+            tag.putInt("owner_quest_radius", questBonus);
         }
         CompoundTag settings = new CompoundTag();
         for (String key : FLAGS) settings.putBoolean(key, enabled(key));
         tag.put("flags", settings);
-        tag.put("trusted", ids(trusted, viewer));
-        tag.put("banned", ids(banned, viewer));
+        tag.put("trusted", ids(trusted, seeAccess ? null : viewer));
+        tag.put("banned", ids(banned, seeAccess ? null : viewer));
         return tag;
     }
 
@@ -142,7 +174,14 @@ public final class IslandPolicy {
 
     public void load(CompoundTag tag, Set<UUID> members) {
         owner = tag.hasUUID("owner") ? tag.getUUID("owner") : null;
-        purchasedRadius = Math.clamp(tag.getInt("purchased"), 0, IslandBounds.MAX_RADIUS);
+        if (tag.contains("bonus", Tag.TAG_INT)) {
+            purchasedBonus = Math.clamp(tag.getInt("bonus"), 0, IslandBounds.MAX_RADIUS - 1);
+        } else {
+            // Older saves stored an absolute purchased radius, with the original base included.
+            int legacy = Math.clamp(tag.getInt("purchased"), BorderConfig.defaultRadius, IslandBounds.MAX_RADIUS);
+            purchasedBonus = legacy - BorderConfig.defaultRadius;
+        }
+        questBonus = Math.clamp(tag.getInt("owner_quest_radius"), 0, IslandBounds.MAX_RADIUS - 1);
         permissionRadius = Math.clamp(tag.getInt("permission"), -1, IslandBounds.MAX_RADIUS);
         adminRadius = Math.clamp(tag.getInt("admin"), -1, IslandBounds.MAX_RADIUS);
         int saved = tag.getInt("radius");
@@ -163,5 +202,7 @@ public final class IslandPolicy {
         for (Tag id : tag.getList("banned", Tag.TAG_INT_ARRAY)) banned.add(NbtUtils.loadUUID(id));
         trusted.removeAll(banned);
         reconcileMembers(members);
+        // Client snapshots omit both inputs and must keep the server's effective radius.
+        if (tag.contains("permission") && tag.contains("admin")) recalculate(System.currentTimeMillis());
     }
 }

@@ -22,8 +22,8 @@ public abstract class BaseScreen extends Screen {
 
     @Nonnull
     protected final Minecraft minecraft = Minecraft.getInstance();
-    protected final int xSize;
-    protected final int ySize;
+    protected int xSize;
+    protected int ySize;
     protected int relX;
     protected int relY;
 
@@ -33,18 +33,25 @@ public abstract class BaseScreen extends Screen {
         this.ySize = ySize;
     }
 
-    protected boolean showThemes() {
+    protected boolean wideLayout() {
+        return false;
+    }
+
+    protected boolean showCloseButton() {
         return this.xSize >= 260;
     }
 
     @Override
     protected final void init() {
+        if (this.wideLayout()) {
+            this.xSize = MenuLayout.widthFor(this.width);
+            this.ySize = MenuLayout.heightFor(this.height);
+        }
         this.relX = (this.width - this.xSize) / 2;
         this.relY = (this.height - this.ySize) / 2;
         this.initContent();
-        if (this.showThemes()) {
-            this.addRenderableWidget(Ui.palette(this.x(this.xSize - 106), this.y(4),
-                    () -> this.minecraft.pushGuiLayer(new ThemePickerScreen(this))));
+        if (this.showCloseButton()) {
+            this.addRenderableWidget(Ui.close(this.x(this.xSize - 30), this.y(5), () -> this.minecraft.setScreen(null)));
         }
     }
 
@@ -73,7 +80,7 @@ public abstract class BaseScreen extends Screen {
     }
 
     public void renderTitle(@Nonnull GuiGraphics guiGraphics) {
-        Ui.header(guiGraphics, this.font, this.title, this.relX, this.relY, this.xSize, this.showThemes());
+        Ui.header(guiGraphics, this.title, this.relX, this.relY, this.xSize);
     }
 
     public int centeredX(int width) {

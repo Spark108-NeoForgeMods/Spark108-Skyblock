@@ -6,6 +6,7 @@ import ru.spark108.skyblock.SkyBlock;
 import ru.spark108.skyblock.client.GameProfileCache;
 import ru.spark108.skyblock.compat.CadmusCompat;
 import ru.spark108.skyblock.compat.infiniverse.InfiniverseCompat;
+import ru.spark108.skyblock.limits.IslandCounts;
 import ru.spark108.skyblock.config.common.InventoryConfig;
 import ru.spark108.skyblock.config.common.SpawnConfig;
 import ru.spark108.skyblock.config.common.TemplatesConfig;
@@ -21,6 +22,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
@@ -36,6 +38,8 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.storage.DimensionDataStorage;
+import net.minecraft.world.level.storage.LevelResource;
+import net.neoforged.neoforge.common.IOUtilities;
 import net.neoforged.fml.ModList;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -44,6 +48,7 @@ import javax.annotation.Nullable;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -96,6 +101,10 @@ public abstract class SkyblockSavedData extends SavedData {
         // Shared worlds stay loaded.
     }
 
+    public boolean hasSeparateIslandWorlds() {
+        return this instanceof MultiWorldImpl;
+    }
+
     public ServerLevel getLevel() {
         return this.getLevelFor(null);
     }
@@ -143,12 +152,13 @@ public abstract class SkyblockSavedData extends SavedData {
             single.spiral = Spiral.fromArray(nbt.getIntArray(SPIRAL_STATE));
             data = single;
         }
-        data.registry.loadFromList(nbt.getList(ISLANDS, Tag.TAG_COMPOUND), data);
+        // Island policy reads the owner’s quest rewards while loading each team.
         for (Tag entry : nbt.getList(META_INFO, Tag.TAG_COMPOUND)) {
             CompoundTag tag = (CompoundTag) entry;
             UUID player = tag.getUUID(PLAYER);
             data.metaInfo.put(player, SkyMeta.read(data, player, tag.getCompound(META)));
         }
+        data.registry.loadFromList(nbt.getList(ISLANDS, Tag.TAG_COMPOUND), data);
         return data;
     }
 
@@ -205,15 +215,20 @@ public abstract class SkyblockSavedData extends SavedData {
     @Nonnull
     @Override
     public CompoundTag save(@Nonnull CompoundTag compound, @Nonnull HolderLookup.Provider registries) {
-        return this.writeData(compound, this.metaInfo, null);
+        return this.writeData(compound, this.metaInfo, null, team -> false);
     }
 
     public CompoundTag saveForPlayer(UUID recipient) {
-        SkyMeta meta = this.metaInfo.get(recipient);
-        return this.writeData(new CompoundTag(), meta == null ? Map.of() : Map.of(recipient, meta), recipient);
+        return this.saveForPlayer(recipient, team -> false);
     }
 
-    private CompoundTag writeData(CompoundTag compound, Map<UUID, SkyMeta> metadata, @Nullable UUID viewer) {
+    public CompoundTag saveForPlayer(UUID recipient, java.util.function.Predicate<UUID> seeAccess) {
+        SkyMeta meta = this.metaInfo.get(recipient);
+        return this.writeData(new CompoundTag(), meta == null ? Map.of() : Map.of(recipient, meta), recipient, seeAccess);
+    }
+
+    private CompoundTag writeData(CompoundTag compound, Map<UUID, SkyMeta> metadata, @Nullable UUID viewer,
+                                  java.util.function.Predicate<UUID> seeAccess) {
         ListTag metaInfoList = new ListTag();
         metadata.forEach((player, meta) -> {
             CompoundTag entryTag = new CompoundTag();
@@ -221,7 +236,7 @@ public abstract class SkyblockSavedData extends SavedData {
             entryTag.put(META, meta.save());
             metaInfoList.add(entryTag);
         });
-        compound.put(ISLANDS, this.registry.saveToList(viewer));
+        compound.put(ISLANDS, this.registry.saveToList(viewer, seeAccess));
         compound.put(META_INFO, metaInfoList);
         this.writeWorldSettings(compound);
         return compound;
@@ -609,6 +624,23 @@ public abstract class SkyblockSavedData extends SavedData {
         this.setDirty();
     }
 
+    int questRadius(UUID owner) {
+        SkyMeta meta = this.metaInfo.get(owner);
+        return meta == null ? 0 : meta.questRadius();
+    }
+
+    /** Returns whether the reward applies to the player's current island immediately. */
+    public boolean grantQuestRadius(UUID player, int blocks) {
+        if (this.clientSnapshot) throw new IllegalStateException("Client snapshots are read-only");
+        this.getOrCreateMetaInfo(player).addQuestRadius(blocks);
+        Team team = this.getTeamFromPlayer(player);
+        if (team == null || team.isSpawn() || !team.policy().isOwner(player)) return false;
+        int previous = team.policy().radius();
+        team.policy().recalculate(System.currentTimeMillis());
+        team.updateLastChanged();
+        return this.hasSeparateIslandWorlds() && team.policy().radius() > previous;
+    }
+
     public SkyMeta getOrCreateMetaInfo(Player player) {
         return this.getOrCreateMetaInfo(player.getGameProfile().getId());
     }
@@ -666,6 +698,40 @@ public abstract class SkyblockSavedData extends SavedData {
 
     public void setDirtySilently() {
         super.setDirty();
+    }
+
+    private static Path storagePath(MinecraftServer server) {
+        return server.getWorldPath(LevelResource.ROOT).resolve("data").resolve(NAME + ".dat");
+    }
+
+    /** Reject a purchase before withdrawing if the world data directory is already unwritable. */
+    public static boolean canSavePurchase(MinecraftServer server) {
+        Path path = storagePath(server);
+        try {
+            Files.createDirectories(path.getParent());
+            return Files.isWritable(path.getParent()) && (Files.notExists(path)
+                    || (Files.isRegularFile(path) && Files.isWritable(path)));
+        } catch (IOException error) {
+            SkyBlock.getLogger().error("Cannot prepare island data for a purchase at {}", path, error);
+            return false;
+        }
+    }
+
+    /** Save only SkyBlock data. SavedData.save normally hides write failures and clears the dirty flag. */
+    public void saveAfterPurchase(MinecraftServer server) {
+        Path path = storagePath(server);
+        try {
+            CompoundTag root = new CompoundTag();
+            root.put("data", this.save(new CompoundTag(), server.registryAccess()));
+            NbtUtils.addCurrentDataVersion(root);
+            // Never let an earlier asynchronous world save overwrite the newer paid bonus.
+            IOUtilities.waitUntilIOWorkerComplete();
+            IOUtilities.writeNbtCompressed(root, path);
+            this.setDirty(false);
+        } catch (IOException | RuntimeException error) {
+            this.setDirtySilently();
+            SkyBlock.getLogger().error("Paid island bonus is active but could not be saved to {}. Will retry at world save.", path, error);
+        }
     }
 
     @Override
@@ -771,7 +837,7 @@ public abstract class SkyblockSavedData extends SavedData {
         @Override
         public void unloadIdleDimensions() {
             int timeout = WorldConfig.DimensionPerTeam.idleTimeout;
-            if (timeout <= 0) {
+            if (timeout <= 0 || IslandCounts.isScanning()) {
                 return;
             }
             long now = this.server.overworld().getGameTime();

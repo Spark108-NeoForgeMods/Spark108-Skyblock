@@ -57,7 +57,7 @@ public class InvitePlayers extends PacketHandler<InvitePlayers.Message> {
         PlayerList playerList = player.getServer().getPlayerList();
         int i = 0;
         for (UUID id : msg.players) {
-            if (team.hasPlayer(id) || team.policy().banned().contains(id) || data.hasInviteFrom(team, id)) {
+            if (player.getUUID().equals(id) || team.hasPlayer(id) || team.policy().banned().contains(id) || data.hasInviteFrom(team, id)) {
                 continue;
             }
 

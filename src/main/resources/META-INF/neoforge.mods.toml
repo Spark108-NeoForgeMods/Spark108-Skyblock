@@ -50,6 +50,20 @@ ordering = "NONE"
 side = "BOTH"
 
 [[dependencies.spark108_skyblock]]
+modId = "ftbquests"
+type = "optional"
+versionRange = "[2101.1,2102)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.spark108_skyblock]]
+modId = "worldedit"
+type = "optional"
+versionRange = "[7.3,8)"
+ordering = "AFTER"
+side = "SERVER"
+
+[[dependencies.spark108_skyblock]]
 modId = "luckperms"
 type = "optional"
 versionRange = "[5.4,)"
@@ -62,6 +76,13 @@ type = "optional"
 versionRange = "[2.0.1.0]"
 ordering = "AFTER"
 side = "BOTH"
+
+[[dependencies.spark108_skyblock]]
+modId = "lemonelementa"
+type = "optional"
+versionRange = "[1.0.0,)"
+ordering = "AFTER"
+side = "CLIENT"
 
 [[mixins]]
 config = "spark108_skyblock.mixins.json"

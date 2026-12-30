@@ -25,10 +25,10 @@ public class SyncPermissions extends PacketHandler<SyncPermissions.Message> {
         PermissionBridge.setClientMask(msg.mask);
     }
 
-    public record Message(int mask) implements CustomPacketPayload {
+    public record Message(long mask) implements CustomPacketPayload {
         public static final StreamCodec<FriendlyByteBuf, Message> CODEC = StreamCodec.of(
-                (buffer, msg) -> buffer.writeVarInt(msg.mask),
-                buffer -> new Message(buffer.readVarInt())
+                (buffer, msg) -> buffer.writeVarLong(msg.mask),
+                buffer -> new Message(buffer.readVarLong())
         );
 
         @Nonnull

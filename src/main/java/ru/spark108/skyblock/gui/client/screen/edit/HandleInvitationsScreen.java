@@ -37,7 +37,7 @@ public class HandleInvitationsScreen extends TeamListScreen {
 
     @Override
     protected void addActions() {
-        this.action(10, 288, PREV_SCREEN_COMPONENT, AllTeamsScreen::open);
+        this.action(0, 1, Action.NORMAL, PREV_SCREEN_COMPONENT, AllTeamsScreen::open);
     }
 
     private static List<Team> collectInvited() {

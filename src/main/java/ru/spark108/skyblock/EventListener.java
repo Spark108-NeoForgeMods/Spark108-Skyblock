@@ -23,7 +23,10 @@ import ru.spark108.skyblock.data.SkyblockSavedData;
 import ru.spark108.skyblock.data.Team;
 import ru.spark108.skyblock.data.TemplateData;
 import ru.spark108.skyblock.events.SkyblockChangeDimensionEvent;
+import ru.spark108.skyblock.gui.GuiCommand;
+import ru.spark108.skyblock.limits.TopCommand;
 import ru.spark108.skyblock.permissions.PermissionManager;
+import ru.spark108.skyblock.protection.IslandAccess;
 import ru.spark108.skyblock.registration.ModAttachmentTypes;
 import ru.spark108.skyblock.template.TemplateLoader;
 import ru.spark108.skyblock.util.RandomUtility;
@@ -82,53 +85,39 @@ public class EventListener {
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
         event.getDispatcher().register(LocateCommand.register());
-        event.getDispatcher().register(Commands.literal("sky")
-                .requires(source -> SkyBlockAPI.teamManagementEnabled())
-                .then(ru.spark108.skyblock.gui.GuiCommand.register())
-                .then(AcceptCommand.register())
-                .then(CreateCommand.register())
-                .then(DeclineCommand.register())
-                .then(HomeCommand.register())
-                .then(InviteCommand.register())
-                .then(JoinCommand.register())
-                .then(LeaveCommand.register())
-                .then(ListCommand.register())
-                .then(SpawnCommand.register())
-                .then(SpawnsCommand.register())
-                .then(TeamCommandBase.register())
-                .then(ru.spark108.skyblock.protection.ProtectionCommands.register())
-                .then(ru.spark108.skyblock.world.WorldCommands.register())
-                .then(ru.spark108.skyblock.limits.LimitCommands.register())
-                .then(VisitCommand.register()));
+        for (String alias : SkyBlock.COMMAND_ALIASES) {
+            var root = Commands.literal(alias)
+                    .requires(source -> SkyBlockAPI.teamManagementEnabled())
+                    .executes(GuiCommand::open)
+                    .then(GuiCommand.register())
+                    .then(TopCommand.register())
+                    .then(AcceptCommand.register())
+                    .then(CreateCommand.register())
+                    .then(DeclineCommand.register())
+                    .then(HomeCommand.register())
+                    .then(InviteCommand.register())
+                    .then(JoinCommand.register())
+                    .then(LeaveCommand.register())
+                    .then(ListCommand.register())
+                    .then(SpawnCommand.register())
+                    .then(SpawnsCommand.register())
+                    .then(TeamCommandBase.register())
+                    .then(ru.spark108.skyblock.protection.ProtectionCommands.register())
+                    .then(ru.spark108.skyblock.world.WorldCommands.register())
+                    .then(ru.spark108.skyblock.limits.LimitCommands.register())
+                    .then(VisitCommand.register());
+            if (!alias.equals("sky")) {
+                root.then(ConvertCommand.register()).then(GenerateCommand.register())
+                        .then(InventoryCommand.register()).then(ManageCommand.register());
+            }
+            event.getDispatcher().register(root);
+        }
         event.getDispatcher().register(Commands.literal("skydev")
                 .requires(PermissionManager.INSTANCE::mayExecuteOpCommand)
                 .then(ConvertCommand.register())
                 .then(GenerateCommand.register())
                 .then(InventoryCommand.register())
                 .then(ManageCommand.register()));
-        event.getDispatcher().register(Commands.literal("skyblock")
-                .requires(source -> SkyBlockAPI.teamManagementEnabled())
-                .then(ru.spark108.skyblock.gui.GuiCommand.register())
-                .then(AcceptCommand.register())
-                .then(ConvertCommand.register())
-                .then(CreateCommand.register())
-                .then(DeclineCommand.register())
-                .then(GenerateCommand.register())
-                .then(HomeCommand.register())
-                .then(InventoryCommand.register())
-                .then(InviteCommand.register())
-                .then(JoinCommand.register())
-                .then(LeaveCommand.register())
-                .then(ListCommand.register())
-                .then(ManageCommand.register())
-                .then(SpawnCommand.register())
-                .then(SpawnsCommand.register())
-                .then(TeamCommandBase.register())
-                .then(ru.spark108.skyblock.protection.ProtectionCommands.register())
-                .then(ru.spark108.skyblock.world.WorldCommands.register())
-                .then(ru.spark108.skyblock.limits.LimitCommands.register())
-                .then(VisitCommand.register())
-        );
 
         if (ModList.get().isLoaded(CadmusCompat.MODID)) {
             event.getDispatcher().register(CadmusCompat.spawnProtectionCommand());
@@ -160,8 +149,9 @@ public class EventListener {
 
     @SubscribeEvent
     public static void onPlayerLeave(PlayerEvent.PlayerLoggedOutEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player && InfiniverseCompat.useInfiniverse()
-                && WorldUtil.isSkyblock(player.level())) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        SkyBlock.getNetwork().forgetPermissions(player);
+        if (InfiniverseCompat.useInfiniverse() && WorldUtil.isSkyblock(player.level())) {
             Team team = SkyblockSavedData.get(player.level()).getTeamFromPlayer(player);
             if (team != null) {
                 team.setLastSeen(player.server.overworld().getGameTime());
@@ -170,8 +160,21 @@ public class EventListener {
     }
 
     @SubscribeEvent
+    public static void onDimensionChange(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            SkyBlock.getNetwork().syncPermissions(player);
+        }
+    }
+
+    @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
+        // LuckPerms grants and context changes can arrive while a player stays on the island.
+        if (server.getTickCount() % 40 == 0) {
+            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                SkyBlock.getNetwork().syncPermissions(player);
+            }
+        }
         if (WorldConfig.DimensionPerTeam.idleTimeout > 0
                 && server.getTickCount() % WorldConfig.DimensionPerTeam.unloadCheckInterval == 0
                 && InfiniverseCompat.useInfiniverse() && WorldUtil.isSkyblock(server.overworld())) {
@@ -185,6 +188,7 @@ public class EventListener {
         ServerLevel level = player.serverLevel();
         SkyblockSavedData data = SkyblockSavedData.get(level);
         Team island = data.getTeamFromPlayer(player);
+        SkyBlock.getNetwork().syncPermissions(player);
         SkyBlock.getNetwork().updateData(player, data);
         SkyBlock.getNetwork().updateProfiles(level);
         SkyBlock.getNetwork().updateTemplateNames(player, TemplateLoader.getTemplateNames());
@@ -304,7 +308,9 @@ public class EventListener {
             if (pos == null || !level.getBlockState(pos).is(BlockTags.BEDS) && !level.getBlockState(pos).is(Blocks.RESPAWN_ANCHOR)) {
                 SkyblockSavedData data = SkyblockSavedData.get(level);
                 Team team = data.getTeamFromPlayer(player);
-                WorldUtil.teleportToIsland(player, team == null ? data.getSpawn() : team);
+                if (team == null || WorldUtil.tryTeleportToIsland(player, team) != null) {
+                    WorldUtil.teleportToIsland(player, data.getSpawn());
+                }
             }
         }
     }

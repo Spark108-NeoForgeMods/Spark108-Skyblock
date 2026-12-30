@@ -16,14 +16,12 @@ public class TextHelper {
     public static final Color LIGHT_RED = new Color(252, 84, 84);
 
     public static String shorten(@Nonnull Font font, String name, int length) {
-        String s = name;
-        int k = 0;
-        while (font.width(s) > length) {
-            s = name.substring(0, name.length() - k).trim() + "...";
-            k++;
-        }
-
-        return s;
+        if (length <= 0) return "";
+        if (font.width(name) <= length) return name;
+        String suffix = "...";
+        int room = length - font.width(suffix);
+        if (room < 0) return font.plainSubstrByWidth(name, length);
+        return font.plainSubstrByWidth(name, room).stripTrailing() + suffix;
     }
 
     public static int stringLength(String s) {

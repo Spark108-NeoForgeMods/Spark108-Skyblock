@@ -30,6 +30,52 @@ class SkyblockSavedDataTest {
     }
 
     @Test
+    void rewardsWaitForOwnershipAndNeverMovePurchasedBlocksToTheNextIsland() {
+        var data = SkyblockSavedData.load(new CompoundTag(), true);
+        UUID first = UUID.randomUUID(), second = UUID.randomUUID(), guest = UUID.randomUUID();
+        assertFalse(data.grantQuestRadius(first, 7));
+        data = fromDisk(data);
+        assertEquals(7, data.getOrCreateMetaInfo(first).questRadius());
+
+        var island = add(data, "Home", UUID.randomUUID());
+        island.setPlayers(List.of(first, second));
+        assertEquals(135, island.policy().radius());
+        assertFalse(data.grantQuestRadius(second, 2));
+        assertFalse(data.grantQuestRadius(guest, 20));
+        assertTrue(data.grantQuestRadius(first, 3));
+        assertEquals(138, island.policy().radius());
+        var tag = island.policy().save(null);
+        tag.putInt("bonus", 5);
+        island.policy().load(tag, island.getPlayers());
+        assertEquals(143, island.policy().radius());
+        var snapshot = SkyblockSavedData.load(data.saveForPlayer(second), true);
+        assertFalse(snapshot.metaInfo.containsKey(first));
+        assertEquals(10, snapshot.getTeam(island.getId()).policy().questRadius());
+        assertEquals(5, snapshot.getTeam(island.getId()).policy().purchasedRadius());
+
+        data = fromDisk(data);
+        island = data.getTeam(island.getId());
+        assertEquals(143, island.policy().radius());
+        island.removePlayer(first);
+        assertTrue(island.policy().isOwner(second));
+        assertEquals(135, island.policy().radius());
+        assertEquals(5, island.policy().purchasedRadius());
+        assertEquals(2, island.policy().questRadius());
+        var another = add(data, "New", UUID.randomUUID());
+        another.setPlayers(List.of(first));
+        assertEquals(138, another.policy().radius());
+        assertEquals(0, another.policy().purchasedRadius());
+
+        assertTrue(data.deleteTeam(island.getId()));
+        data = fromDisk(data);
+        assertNull(data.getTeam(island.getId()));
+        var replacement = add(data, "Home", UUID.randomUUID());
+        replacement.setPlayers(List.of(second));
+        assertEquals(0, replacement.policy().purchasedRadius());
+        assertEquals(130, replacement.policy().radius());
+    }
+
+    @Test
     void islandsUseDistinctWorldKeysAndShareTheNetherByDefault() {
         SkyblockSavedData data = SkyblockSavedData.load(new CompoundTag(), true);
         Team first = add(data, "Alpha", UUID.randomUUID());

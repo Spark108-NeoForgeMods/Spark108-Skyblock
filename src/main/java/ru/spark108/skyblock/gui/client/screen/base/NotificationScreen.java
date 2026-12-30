@@ -21,7 +21,7 @@ public abstract class NotificationScreen extends BaseScreen {
     }
 
     @Override
-    protected boolean showThemes() {
+    protected boolean showCloseButton() {
         return false;
     }
 

@@ -3,7 +3,6 @@ package ru.spark108.skyblock.gui.client.screen.base.list;
 import ru.spark108.skyblock.gui.client.screen.BaseScreen;
 import ru.spark108.skyblock.gui.client.ui.Ui;
 import ru.spark108.skyblock.gui.util.ComponentBuilder;
-import ru.spark108.skyblock.gui.util.TextHelper;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
@@ -14,7 +13,6 @@ import javax.annotation.Nonnull;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.function.BooleanSupplier;
 
 public abstract class SelectableListScreen<T> extends ListScreen<T> {
 
@@ -29,6 +27,8 @@ public abstract class SelectableListScreen<T> extends ListScreen<T> {
     }
 
     protected abstract Component label(T value);
+
+    protected abstract void renderIcon(GuiGraphics g, T value, int x, int y);
 
     protected Component tooltip(T value) {
         return this.label(value);
@@ -45,6 +45,11 @@ public abstract class SelectableListScreen<T> extends ListScreen<T> {
     }
 
     @Override
+    protected int columnCount(int rows) {
+        return this.xSize >= 400 && this.values.size() > rows ? 2 : 1;
+    }
+
+    @Override
     protected void initContent() {
         super.initContent();
         this.updateSelection();
@@ -53,7 +58,7 @@ public abstract class SelectableListScreen<T> extends ListScreen<T> {
     @Override
     protected void addHeader() {
         this.selectableCount = (int) this.values.stream().filter(this::selectable).count();
-        this.selectAll = this.addRenderableWidget(new SelectionRow(this.y(27), 142, this::allSelected, () -> {
+        this.selectAll = this.addRenderableWidget(new SelectionRow(this.x(10), this.y(HEADER_Y), this.xSize / 2 - 12, 18, () -> {
             if (this.allSelected()) this.selected.clear();
             else this.values.stream().filter(this::selectable).forEach(this.selected::add);
             this.updateSelection();
@@ -71,66 +76,80 @@ public abstract class SelectableListScreen<T> extends ListScreen<T> {
     }
 
     @Override
-    protected void addRow(int slot, int y, int width) {
-        SelectionRow row = this.addRenderableWidget(new SelectionRow(y, width,
-                () -> this.selected.contains(this.entry(slot)), () -> {
-                    T value = this.entry(slot);
-                    if (!this.selected.add(value)) this.selected.remove(value);
-                    this.updateSelection();
-                }));
-        Runnable refresh = () -> {
+    protected void addRow(int slot, int x, int y, int width, int height) {
+        SelectionRow row = this.addRenderableWidget(new SelectionRow(x, y, width, height, () -> {
             T value = this.entry(slot);
-            row.active = this.selectable(value);
-            row.setMessage(this.label(value));
-            row.setTooltip(Tooltip.create(this.tooltip(value)));
+            if (!this.selected.add(value)) this.selected.remove(value);
+            this.updateSelection();
+        }));
+        Runnable refresh = () -> {
+            // The final row of a two-column list can have an empty second cell.
+            row.visible = this.hasEntry(slot);
+            if (!row.visible) {
+                row.active = false;
+                return;
+            }
+            row.value = this.entry(slot);
+            row.active = this.selectable(row.value);
+            row.setMessage(this.label(row.value));
+            row.setTooltip(Tooltip.create(this.tooltip(row.value)));
         };
         refresh.run();
         this.onScroll(refresh);
     }
 
-    protected void addBack(int left) {
-        this.action(left, 298 - left, PREV_SCREEN_COMPONENT, () -> this.minecraft.setScreen(this.previous));
+    protected void addBack(int count) {
+        this.action(count - 1, count, Action.NORMAL, PREV_SCREEN_COMPONENT, () -> this.minecraft.setScreen(this.previous));
     }
 
     @Override
     public void renderBackground(@Nonnull GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.renderBackground(g, mouseX, mouseY, partialTick);
         Component count = ComponentBuilder.text("selected_amount", this.selected.size());
-        g.drawString(this.font, count, this.x(294 - this.font.width(count)), this.y(32), Ui.theme().muted(), false);
+        Ui.right(g, count.getString() + " / " + this.selectableCount, this.x(this.xSize / 2 + 2),
+                this.y(HEADER_Y + 5), this.xSize / 2 - 16, Ui.theme().muted());
     }
 
     private final class SelectionRow extends Button {
 
-        private final BooleanSupplier checked;
+        private T value;
 
-        SelectionRow(int y, int width, BooleanSupplier checked, Runnable click) {
-            super(SelectableListScreen.this.x(10), y, width, 18, Component.empty(), button -> click.run(), DEFAULT_NARRATION);
-            this.checked = checked;
+        SelectionRow(int x, int y, int width, int height, Runnable click) {
+            super(x, y, width, height, Component.empty(), button -> click.run(), DEFAULT_NARRATION);
+        }
+
+        private boolean checked() {
+            return this == selectAll ? allSelected() : selected.contains(this.value);
         }
 
         @Override
         protected MutableComponent createNarrationMessage() {
             return this.getMessage().copy().append(" ").append(ComponentBuilder.text(
-                    this.checked.getAsBoolean() ? "protection.on" : "protection.off"));
+                    this.checked() ? "protection.on" : "protection.off"));
         }
 
         @Override
         public void renderWidget(@Nonnull GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-            boolean on = this.checked.getAsBoolean();
+            boolean on = this.checked();
             boolean hot = this.active && this.isHoveredOrFocused();
             int x = this.getX() + 5;
-            int y = this.getY() + 4;
+            int y = this.getY() + (this.getHeight() - 10) / 2;
             var theme = Ui.theme();
             Ui.row(g, this.getX(), this.getY(), this.getWidth(), this.getHeight(), hot);
-            Ui.box(g, x, y, 10, 10, on || hot ? theme.accent() : theme.muted());
+            Ui.box(g, x, y, 10, 10, !this.active ? theme.line() : on || hot ? theme.accent() : theme.muted());
             if (on) {
                 for (int i = 0; i < 3; i++) g.fill(x + 2 + i, y + 4 + i, x + 3 + i, y + 6 + i, theme.background());
                 for (int i = 1; i < 5; i++) g.fill(x + 4 + i, y + 6 - i, x + 5 + i, y + 8 - i, theme.background());
             } else {
                 Ui.box(g, x + 1, y + 1, 8, 8, hot ? theme.hover() : theme.surface());
             }
-            String label = TextHelper.shorten(font, this.getMessage().getString(), this.getWidth() - 26);
-            g.drawString(font, label, x + 15, y + 1, !this.active ? theme.muted() : on ? theme.accent() : theme.text(), false);
+            int left = x + 15;
+            if (this != selectAll) {
+                renderIcon(g, this.value, left, y - 1);
+                left += 17;
+            }
+            Ui.text(g, this.getMessage().getString(), left, y + 1, this.getX() + this.getWidth() - left - 6,
+                    !this.active ? theme.muted() : on ? theme.accent() : theme.text());
             if (this.isFocused() && this.active) g.renderOutline(this.getX(), this.getY(), this.getWidth(), this.getHeight(), theme.text());
         }
     }

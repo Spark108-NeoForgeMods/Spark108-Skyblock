@@ -1,11 +1,8 @@
 package ru.spark108.skyblock.util;
 
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
-import ru.spark108.skyblock.compat.infiniverse.InfiniverseCompat;
-import ru.spark108.skyblock.config.common.PermissionsConfig;
 import ru.spark108.skyblock.data.SkyblockSavedData;
 import ru.spark108.skyblock.data.Team;
-import ru.spark108.skyblock.permissions.PermissionManager;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -13,25 +10,6 @@ import net.minecraft.server.level.ServerPlayer;
 import javax.annotation.Nullable;
 
 public class CommandUtil {
-
-    public static boolean mayNotTeleport(CommandSourceStack source, SkyblockSavedData data, ServerPlayer player) {
-        if (!PermissionManager.INSTANCE.mayBypassLimitation(player) && !PermissionsConfig.Teleports.teleportationDimensions.test(player.level().dimension().location())) {
-            source.sendFailure(SkyComponents.ERROR_TELEPORTATION_NOT_ALLOWED_DIMENSION);
-            return true;
-        }
-
-        if (!InfiniverseCompat.useInfiniverse() && !PermissionManager.INSTANCE.hasPermission(player, PermissionManager.Permission.TELEPORT_ACROSS_DIMENSIONS) && player.level() != data.getLevel()) {
-            source.sendFailure(SkyComponents.ERROR_TELEPORT_ACROSS_DIMENSIONS);
-            return true;
-        }
-
-        if (PermissionsConfig.Teleports.disallowTeleportationDuringFalling && player.fallDistance > 1) {
-            source.sendFailure(SkyComponents.ERROR_PREVENT_WHILE_FALLING);
-            return true;
-        }
-
-        return false;
-    }
 
     @Nullable
     public static ValidationResult validatePlayerTeam(CommandSourceStack source) throws CommandSyntaxException {

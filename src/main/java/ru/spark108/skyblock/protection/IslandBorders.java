@@ -28,6 +28,7 @@ import java.util.*;
 public final class IslandBorders {
     private record Wall(ResourceKey<Level> dimension, IslandBounds bounds) {}
     private static final Map<UUID, Wall> SENT = new HashMap<>();
+    private static final Map<UUID, Integer> RETRY = new HashMap<>();
 
     private IslandBorders() {}
 
@@ -70,6 +71,7 @@ public final class IslandBorders {
             return;
         }
 
+        if (player.tickCount < RETRY.getOrDefault(player.getUUID(), 0)) return;
         if (ProtectionConfig.enabled && !IslandAccess.canVisit(player, team)) {
             eject(player);
             return;
@@ -92,7 +94,10 @@ public final class IslandBorders {
             player.stopRiding();
             player.setDeltaMovement(Vec3.ZERO);
             player.resetFallDistance();
-            WorldUtil.teleportToIsland(player, team);
+            if (WorldUtil.tryTeleportToIsland(player, team) != null) {
+                eject(player);
+                return;
+            }
             player.connection.resetPosition();
             player.displayClientMessage(Component.literal("Вы достигли границы острова"), true);
         }
@@ -108,12 +113,24 @@ public final class IslandBorders {
         }
     }
 
-    static void eject(ServerPlayer player) {
+    public static void eject(ServerPlayer player) {
+        if (player.tickCount < RETRY.getOrDefault(player.getUUID(), 0)) return;
         reset(player);
         player.stopRiding();
         player.resetFallDistance();
         player.setDeltaMovement(Vec3.ZERO);
-        WorldUtil.teleportToIsland(player, SkyblockSavedData.get(player.serverLevel()).getSpawn());
+        var data = SkyblockSavedData.get(player.serverLevel());
+        var error = WorldUtil.tryTeleportToIsland(player, data.getSpawn());
+        if (error != null) {
+            var home = data.getTeamFromPlayer(player);
+            if (home == null || home == IslandAccess.team(player.serverLevel())
+                    || WorldUtil.tryTeleportToIsland(player, home) != null) {
+                RETRY.put(player.getUUID(), player.tickCount + 100);
+                player.sendSystemMessage(error);
+                return;
+            }
+        }
+        RETRY.remove(player.getUUID());
         player.connection.resetPosition();
     }
 
@@ -137,17 +154,20 @@ public final class IslandBorders {
 
     @SubscribeEvent
     public static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) SENT.remove(player.getUUID());
+        SENT.remove(event.getEntity().getUUID());
+        RETRY.remove(event.getEntity().getUUID());
     }
 
     @SubscribeEvent
     public static void respawn(PlayerEvent.PlayerRespawnEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) SENT.remove(player.getUUID());
+        SENT.remove(event.getEntity().getUUID());
+        RETRY.remove(event.getEntity().getUUID());
     }
 
     @SubscribeEvent
     public static void stop(ServerStoppedEvent event) {
         SENT.clear();
+        RETRY.clear();
         IslandAccess.clear();
         if (ModList.get().isLoaded("luckperms")) IslandLuckPerms.clear();
     }

@@ -2,11 +2,11 @@ package ru.spark108.skyblock.data;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
-import ru.spark108.skyblock.config.common.PermissionsConfig;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
+import ru.spark108.skyblock.protection.IslandBounds;
 
 import javax.annotation.Nonnull;
 import java.util.List;
@@ -28,6 +28,7 @@ public class SkyMeta {
     private final SkyblockSavedData data;
     private UUID owner;
     private UUID teamId = SkyblockSavedData.SPAWN_ID;
+    private int questRadius;
     private long lastHomeTeleport;
     private long lastSpawnTeleport;
     private long lastVisitTeleport;
@@ -64,6 +65,17 @@ public class SkyMeta {
         if (this.data != null) {
             this.data.setDirtySilently();
         }
+    }
+
+    /** Personal quest rewards survive leaving a team and never belong to the team's purchase ledger. */
+    public int questRadius() {
+        return this.questRadius;
+    }
+
+    void addQuestRadius(int blocks) {
+        if (blocks <= 0 || blocks >= IslandBounds.MAX_RADIUS) throw new IllegalArgumentException("Invalid quest radius");
+        this.questRadius = (int) Math.min(IslandBounds.MAX_RADIUS - 1, (long) this.questRadius + blocks);
+        this.data.setDirtySilently();
     }
 
     public Set<UUID> getPreviousTeamIds() {
@@ -122,15 +134,9 @@ public class SkyMeta {
         }
     }
 
-    public boolean canTeleport(TeleportType type, long gameTime) {
-        long lastTeleport = this.getLastTeleport(type);
-        int cooldown = switch (type) {
-            case SPAWN -> PermissionsConfig.Teleports.Cooldowns.spawnCooldown;
-            case HOME -> PermissionsConfig.Teleports.Cooldowns.homeCooldown;
-            case VISIT -> PermissionsConfig.Teleports.Cooldowns.visitCooldown;
-        };
-
-        return (lastTeleport == 0 ? cooldown : gameTime) - lastTeleport >= cooldown;
+    /** A trip on any route starts the shared cooldown, including saves made before the timers were unified. */
+    public long lastTeleport() {
+        return Math.max(lastHomeTeleport, Math.max(lastSpawnTeleport, lastVisitTeleport));
     }
 
     public SkyMeta load(@Nonnull CompoundTag nbt) {
@@ -147,6 +153,7 @@ public class SkyMeta {
             this.invites.add(NbtUtils.loadUUID(tag));
         }
 
+        this.questRadius = Math.clamp(nbt.getInt("quest_radius"), 0, IslandBounds.MAX_RADIUS - 1);
         this.lastHomeTeleport = nbt.getLong(LAST_HOME_TELEPORT);
         this.lastSpawnTeleport = nbt.getLong(LAST_SPAWN_TELEPORT);
         this.lastVisitTeleport = nbt.getLong(LAST_VISIT_TELEPORT);
@@ -172,6 +179,7 @@ public class SkyMeta {
 
         nbt.put(PREVIOUS_TEAM_IDS, prevTeamIds);
         nbt.put(INVITATIONS, invitationTeams);
+        if (this.questRadius > 0) nbt.putInt("quest_radius", this.questRadius);
         nbt.putLong(LAST_HOME_TELEPORT, this.lastHomeTeleport);
         nbt.putLong(LAST_SPAWN_TELEPORT, this.lastSpawnTeleport);
         nbt.putLong(LAST_VISIT_TELEPORT, this.lastVisitTeleport);

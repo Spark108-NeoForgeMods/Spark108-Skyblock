@@ -21,8 +21,14 @@ public class TeamPlayersScreen extends PlayerListScreen {
     private Button kickButton;
 
     public TeamPlayersScreen(Team team, BaseScreen prev) {
-        super(Component.literal(team.getName()), team.getPlayers(), prev);
+        super(ComponentBuilder.text("members").append(" · ").append(team.getName()), team.getPlayers(), prev);
         this.team = team;
+    }
+
+    @Override
+    protected Component label(GameProfile player) {
+        Component label = super.label(player);
+        return this.selectable(player) ? label : label.copy().append(" · ").append(ComponentBuilder.text("protection.owner"));
     }
 
     @Override
@@ -32,7 +38,7 @@ public class TeamPlayersScreen extends PlayerListScreen {
 
     @Override
     protected void addActions() {
-        this.kickButton = this.action(10, 142, ComponentBuilder.text("kick"), () -> {
+        this.kickButton = this.action(0, 2, Action.DANGER, ComponentBuilder.text("kick"), () -> {
             Set<UUID> removalIds = this.selectedPlayers();
             this.minecraft.pushGuiLayer(new YouSureScreen(this, ComponentBuilder.text("you_sure_kick", removalIds.size()), () -> {
                 SkyBlock.getNetwork().handleKickPlayers(this.team.getName(), removalIds);
@@ -40,7 +46,7 @@ public class TeamPlayersScreen extends PlayerListScreen {
                         ? new AllTeamsScreen() : new TeamPlayersScreen(this.team, this.previous));
             }));
         });
-        this.addBack(156);
+        this.addBack(2);
     }
 
     @Override

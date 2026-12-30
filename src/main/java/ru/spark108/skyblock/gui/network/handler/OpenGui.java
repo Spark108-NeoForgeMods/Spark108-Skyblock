@@ -1,7 +1,7 @@
 package ru.spark108.skyblock.gui.network.handler;
 
 import ru.spark108.skyblock.SkyBlock;
-import ru.spark108.skyblock.gui.client.screen.info.AllTeamsScreen;
+import ru.spark108.skyblock.gui.ClientEventHandler;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.PacketFlow;
@@ -22,7 +22,7 @@ public class OpenGui extends PacketHandler<OpenGui.Message> {
 
     @Override
     public void handle(Message msg, IPayloadContext ctx) {
-        AllTeamsScreen.open();
+        ClientEventHandler.openIslandMenu();
     }
 
     public record Message() implements CustomPacketPayload {

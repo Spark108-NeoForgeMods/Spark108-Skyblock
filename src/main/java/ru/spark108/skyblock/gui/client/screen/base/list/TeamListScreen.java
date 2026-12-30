@@ -2,7 +2,6 @@ package ru.spark108.skyblock.gui.client.screen.base.list;
 
 import ru.spark108.skyblock.gui.client.ui.Ui;
 import ru.spark108.skyblock.gui.util.ComponentBuilder;
-import ru.spark108.skyblock.gui.util.TextHelper;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
@@ -18,25 +17,51 @@ public abstract class TeamListScreen extends ListScreen<Team> {
 
     protected abstract void answer(Team team, boolean accept);
 
-    @Override
-    protected void addHeader() {
-        this.addRenderableOnly((g, mouseX, mouseY, partialTick) -> g.drawString(this.font,
-                ComponentBuilder.text("name").append(" (" + this.values.size() + ")"), this.x(15), this.y(32), Ui.theme().muted(), false));
+    private int buttonWidth() {
+        return Math.clamp(this.listWidth() / 5, 68, 96);
+    }
+
+    private int infoWidth() {
+        return this.listWidth() - 2 * (this.buttonWidth() + 4);
+    }
+
+    private int memberWidth() {
+        return this.xSize >= 380 ? 72 : 0;
     }
 
     @Override
-    protected void addRow(int slot, int y, int width) {
-        int nameWidth = width - 144;
+    protected void addHeader() {
+        String title = ComponentBuilder.text("name").getString() + " (" + this.values.size() + ")";
         this.addRenderableOnly((g, mouseX, mouseY, partialTick) -> {
-            String name = this.entry(slot).getName();
-            boolean hovered = mouseX >= this.x(10) && mouseX < this.x(10 + nameWidth) && mouseY >= y && mouseY < y + 18;
-            Ui.row(g, this.x(10), y, nameWidth, 18, hovered);
-            g.drawString(this.font, TextHelper.shorten(this.font, name, nameWidth - 10), this.x(15), y + 5, Ui.theme().text(), false);
+            Ui.text(g, title, this.x(15), this.y(HEADER_Y + 5), this.infoWidth() - this.memberWidth() - 10, Ui.theme().muted());
+            if (this.memberWidth() > 0) {
+                Ui.center(g, ComponentBuilder.text("members").getString(), this.x(10 + this.infoWidth() - this.memberWidth()),
+                        this.y(HEADER_Y + 5), this.memberWidth(), Ui.theme().muted());
+            }
+        });
+    }
+
+    @Override
+    protected void addRow(int slot, int x, int y, int width, int height) {
+        int infoWidth = this.infoWidth();
+        int memberWidth = this.memberWidth();
+        int left = x + infoWidth + 4;
+        int baseline = y + (height - 8) / 2;
+        this.addRenderableOnly((g, mouseX, mouseY, partialTick) -> {
+            Team team = this.entry(slot);
+            String name = team.getName();
+            boolean hovered = mouseX >= x && mouseX < x + infoWidth && mouseY >= y && mouseY < y + height;
+            Ui.row(g, x, y, infoWidth, height, hovered);
+            Ui.text(g, name, x + 5, baseline, infoWidth - memberWidth - 10, Ui.theme().text());
+            if (memberWidth > 0) {
+                Ui.center(g, Integer.toString(team.getPlayers().size()), x + infoWidth - memberWidth, baseline,
+                        memberWidth, Ui.theme().accent());
+            }
             if (hovered) this.setTooltipForNextRenderPass(Component.literal(name));
         });
-        Button join = this.addRenderableWidget(Ui.button(this.x(10 + nameWidth + 4), y, 68, 18,
+        Button join = this.addRenderableWidget(Ui.primary(left, y, this.buttonWidth(), height,
                 ComponentBuilder.button("join"), () -> this.answer(this.entry(slot), true)));
-        Button ignore = this.addRenderableWidget(Ui.button(this.x(10 + nameWidth + 76), y, 68, 18,
+        Button ignore = this.addRenderableWidget(Ui.button(x + width - this.buttonWidth(), y, this.buttonWidth(), height,
                 ComponentBuilder.button("ignore"), () -> this.answer(this.entry(slot), false)));
         Runnable refresh = () -> {
             Component name = Component.literal(this.entry(slot).getName());

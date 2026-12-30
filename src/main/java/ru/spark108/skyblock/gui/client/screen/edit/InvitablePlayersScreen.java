@@ -23,20 +23,20 @@ public class InvitablePlayersScreen extends PlayerListScreen {
     private Button inviteButton;
 
     public InvitablePlayersScreen(Team team, BaseScreen prev) {
-        super(Component.literal(team.getName()), InvitablePlayersScreen.getInvitablePlayers(team), prev);
+        super(ComponentBuilder.text("invite").append(" · ").append(team.getName()), InvitablePlayersScreen.getInvitablePlayers(team), prev);
         this.team = team;
     }
 
     @Override
     protected void addActions() {
-        this.inviteButton = this.action(10, 142, ComponentBuilder.text("invite"), () -> {
+        this.inviteButton = this.action(0, 2, Action.PRIMARY, ComponentBuilder.text("invite"), () -> {
             Set<UUID> inviteIds = this.selectedPlayers();
             this.minecraft.pushGuiLayer(new YouSureScreen(this, ComponentBuilder.text("you_sure_invite", inviteIds.size()), () -> {
                 SkyBlock.getNetwork().handleInvitePlayers(this.team.getName(), inviteIds);
                 this.minecraft.setScreen(new InvitablePlayersScreen(this.team, this.previous));
             }));
         });
-        this.addBack(156);
+        this.addBack(2);
     }
 
     @Override

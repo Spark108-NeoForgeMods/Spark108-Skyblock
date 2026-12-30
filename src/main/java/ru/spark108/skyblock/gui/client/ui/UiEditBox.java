@@ -26,7 +26,7 @@ public class UiEditBox extends EditBox {
 
     @Override
     public void renderWidget(@Nonnull GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        Theme t = Ui.theme();
+        var t = Ui.theme();
         Ui.box(g, this.getX(), this.getY(), this.getWidth(), this.getHeight(), this.isFocused() ? t.accent() : t.line());
         Ui.box(g, this.getX() + 1, this.getY() + 1, this.getWidth() - 2, this.getHeight() - 2, t.background());
         this.setTextColor(t.text());

@@ -43,7 +43,7 @@ public class HandleJoinRequests extends PacketHandler<HandleJoinRequests.Message
 
         int processed = 0;
         for (UUID id : msg.players) {
-            if (!team.getJoinRequests().contains(id)) continue;
+            if (actor.getUUID().equals(id) || !team.getJoinRequests().contains(id)) continue;
             ServerPlayer applicant = actor.getServer().getPlayerList().getPlayer(id);
             if (applicant == null) continue;
 

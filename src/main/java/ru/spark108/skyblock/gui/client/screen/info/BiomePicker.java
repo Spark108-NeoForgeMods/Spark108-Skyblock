@@ -31,8 +31,9 @@ final class BiomePicker {
     private List<Entry> matches = List.of();
     private int page;
     private int pageCount;
+    private int selectedSlot = -1;
 
-    BiomePicker(Font font, int x, int y, Set<ResourceLocation> ids, @Nullable ResourceLocation current,
+    BiomePicker(Font font, IslandMenu.Grid grid, Set<ResourceLocation> ids, @Nullable ResourceLocation current,
                 boolean editable, Consumer<ResourceLocation> select, Consumer<Button> add) {
         this.font = font;
         this.current = current;
@@ -41,15 +42,17 @@ final class BiomePicker {
                 .sorted(Comparator.comparing(Entry::name, String.CASE_INSENSITIVE_ORDER).thenComparing(Entry::id)).toList();
         for (int i = 0; i < PAGE_SIZE; i++) {
             int slot = i;
-            Button button = Button.builder(Component.empty(), b -> select.accept(this.matches.get(this.page * PAGE_SIZE + slot).id()))
-                    .bounds(x + (i % 2) * 146, y + (i / 2) * 19, 142, 18).build(Ui::button);
+            int row = 3 + slot / 2;
+            Button button = Ui.segment(grid.x(i % 2, 2), grid.y(row), grid.columnWidth(i % 2, 2), grid.rowHeight(row),
+                    Component.empty(), () -> slot == this.selectedSlot,
+                    () -> select.accept(this.matches.get(this.page * PAGE_SIZE + slot).id()));
             this.slots.add(button);
             add.accept(button);
         }
-        this.previous = Button.builder(Component.literal("<"), b -> this.show(this.page - 1))
-                .bounds(x, y + 78, 50, 18).build(Ui::button);
-        this.next = Button.builder(Component.literal(">"), b -> this.show(this.page + 1))
-                .bounds(x + 238, y + 78, 50, 18).build(Ui::button);
+        this.previous = Ui.button(grid.left(), grid.y(7), grid.columnWidth(0, 5), grid.rowHeight(7),
+                Component.literal("<"), () -> this.movePage(-1));
+        this.next = Ui.button(grid.x(4, 5), grid.y(7), grid.columnWidth(4, 5), grid.rowHeight(7),
+                Component.literal(">"), () -> this.movePage(1));
         add.accept(this.previous);
         add.accept(this.next);
     }
@@ -66,8 +69,13 @@ final class BiomePicker {
         this.show(requestedPage);
     }
 
+    void movePage(int delta) {
+        this.show(this.page + delta);
+    }
+
     private void show(int requestedPage) {
         this.page = Math.clamp(requestedPage, 0, this.pageCount - 1);
+        this.selectedSlot = -1;
         for (int i = 0; i < PAGE_SIZE; i++) {
             int index = this.page * PAGE_SIZE + i;
             Button button = this.slots.get(i);
@@ -77,8 +85,9 @@ final class BiomePicker {
                 continue;
             }
             Entry entry = this.matches.get(index);
-            button.setMessage(Component.literal(TextHelper.shorten(this.font, entry.name, 132)));
-            button.active = this.editable && !entry.id.equals(this.current);
+            button.setMessage(Component.literal(TextHelper.shorten(this.font, entry.name, button.getWidth() - 10)));
+            if (entry.id.equals(this.current)) this.selectedSlot = i;
+            button.active = this.editable && this.selectedSlot != i;
             String id = entry.id.toString();
             button.setTooltip(Tooltip.create(Component.literal(entry.name.equals(id) ? id : entry.name + "\n" + id)));
         }

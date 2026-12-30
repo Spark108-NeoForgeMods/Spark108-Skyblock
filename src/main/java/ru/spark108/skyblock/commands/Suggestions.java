@@ -1,16 +1,14 @@
 package ru.spark108.skyblock.commands;
 
 import com.mojang.brigadier.suggestion.SuggestionProvider;
-import ru.spark108.skyblock.config.common.TemplatesConfig;
 import ru.spark108.skyblock.data.SkyblockSavedData;
 import ru.spark108.skyblock.data.Team;
-import ru.spark108.skyblock.permissions.PermissionManager;
+import ru.spark108.skyblock.protection.IslandAccess;
 import ru.spark108.skyblock.template.TemplateLoader;
 import ru.spark108.skyblock.util.SkyPaths;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
-import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.PlayerList;
@@ -25,17 +23,6 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 public class Suggestions {
-
-    // Lists all spawn positions of users team
-    public static final SuggestionProvider<CommandSourceStack> SPAWN_POSITIONS = (context, builder) -> {
-        Team team = SkyblockSavedData.get(context.getSource().getLevel()).getTeamFromPlayer(context.getSource().getPlayerOrException());
-        if (team != null) {
-            Set<TemplatesConfig.Spawn> possibleSpawns = team.getPossibleSpawns();
-            possibleSpawns.forEach(spawn -> builder.suggest(String.format("%s %s %s", spawn.pos().getX(), spawn.pos().getY(), spawn.pos().getZ())));
-        }
-
-        return BlockPosArgument.blockPos().listSuggestions(context, builder);
-    };
 
     // Lists all players invited by players team
     public static final SuggestionProvider<CommandSourceStack> INVITED_PLAYERS_OF_PLAYERS_TEAM = (context, builder) -> {
@@ -92,14 +79,12 @@ public class Suggestions {
                     .map(team -> team.getName().split(" ").length == 1 ? team.getName() : "\"" + team.getName() + "\"")
                     .collect(Collectors.toSet()), builder);
 
-    // Lists all teams which allow visiting
-    public static final SuggestionProvider<CommandSourceStack> VISIT_TEAMS = (context, builder) -> SharedSuggestionProvider
-            .suggest(SkyblockSavedData.get(context.getSource().getPlayerOrException().level())
-                    .getTeams().stream()
-                    .filter(team -> team.allowsVisits() || PermissionManager.INSTANCE.mayBypassLimitation(context.getSource()))
-                    .filter(team -> !team.isSpawn())
-                    .map(team -> team.getName().split(" ").length == 1 ? team.getName() : "\"" + team.getName() + "\"")
-                    .collect(Collectors.toSet()), builder);
+    public static final SuggestionProvider<CommandSourceStack> VISIT_TEAMS = (context, builder) -> {
+        var player = context.getSource().getPlayerOrException();
+        return SharedSuggestionProvider.suggest(SkyblockSavedData.get(player.level()).getTeams().stream()
+                .filter(team -> !team.isSpawn() && !team.hasPlayer(player) && IslandAccess.canVisit(player, team))
+                .map(team -> com.mojang.brigadier.arguments.StringArgumentType.escapeIfRequired(team.getName())), builder);
+    };
 
     // Lists all teams for a player which invited the player
     public static final SuggestionProvider<CommandSourceStack> INVITE_TEAMS = (context, builder) -> {

@@ -1,24 +1,13 @@
 package ru.spark108.skyblock.commands.teleport;
 
-import ru.spark108.skyblock.protection.IslandAccess;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import ru.spark108.skyblock.commands.Suggestions;
-import ru.spark108.skyblock.config.common.PermissionsConfig;
 import ru.spark108.skyblock.data.SkyMeta;
-import ru.spark108.skyblock.data.SkyblockSavedData;
-import ru.spark108.skyblock.data.Team;
-import ru.spark108.skyblock.events.SkyblockHooks;
-import ru.spark108.skyblock.permissions.PermissionManager;
 import ru.spark108.skyblock.util.CommandUtil;
-import ru.spark108.skyblock.util.RandomUtility;
-import ru.spark108.skyblock.util.SkyComponents;
-import ru.spark108.skyblock.util.WorldUtil;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.Level;
 
 public class VisitCommand {
 
@@ -35,54 +24,6 @@ public class VisitCommand {
             return 0;
         }
 
-        ServerPlayer player = validationResult.player();
-        Level level = player.level();
-        SkyblockSavedData data = validationResult.data();
-        Team team = validationResult.team();
-
-        if (!PermissionManager.INSTANCE.mayBypassLimitation(player) && !data.getOrCreateMetaInfo(player).canTeleport(SkyMeta.TeleportType.VISIT, level.getGameTime())) {
-            source.sendFailure(SkyComponents.ERROR_COOLDOWN.apply(
-                    RandomUtility.formattedCooldown(PermissionsConfig.Teleports.Cooldowns.visitCooldown - (level.getGameTime() - data.getOrCreateMetaInfo(player).getLastTeleport(SkyMeta.TeleportType.VISIT)))
-            ));
-            return 0;
-        }
-
-        if (CommandUtil.mayNotTeleport(source, data, player)) {
-            return 0;
-        }
-
-        switch (SkyblockHooks.onTeleportToVisit(player, team)) {
-            case DENY:
-                source.sendFailure(SkyComponents.DENIED_VISIT_TEAM);
-                return 0;
-            case DEFAULT:
-                if (team.hasPlayer(player)) {
-                    source.sendFailure(SkyComponents.ERROR_VISIT_OWN_TEAM);
-                    return 0;
-                }
-                if (!PermissionManager.INSTANCE.mayExecuteOpCommand(player)) {
-                    if (!PermissionManager.INSTANCE.hasPermission(player, PermissionManager.Permission.TELEPORT_TO_VISITING_ISLAND)) {
-                        source.sendFailure(SkyComponents.DISABLED_TEAM_VISIT);
-                        return 0;
-                    }
-
-                    if (!IslandAccess.canVisit(player, team)) {
-                        source.sendFailure(SkyComponents.DISABLED_VISIT_TEAM);
-                        return 0;
-                    }
-                }
-                break;
-            case ALLOW:
-                break;
-        }
-
-        if (!IslandAccess.canVisit(player, team)) {
-            source.sendFailure(SkyComponents.DISABLED_VISIT_TEAM);
-            return 0;
-        }
-        WorldUtil.teleportToIsland(player, team);
-        data.getOrCreateMetaInfo(player).setLastTeleport(SkyMeta.TeleportType.VISIT, level.getGameTime());
-        source.sendSuccess(() -> SkyComponents.SUCCESS_VISIT_TEAM.apply(name), true);
-        return 1;
+        return IslandTeleports.command(source, validationResult.player(), validationResult.team(), SkyMeta.TeleportType.VISIT);
     }
 }

@@ -10,6 +10,17 @@ public record IslandBounds(int x, int z, int radius) {
         return radius != UNLIMITED;
     }
 
+    /** WorldEdit's cuboid includes both endpoints. Minecraft's upper build height is exclusive. */
+    public record Selection(BlockPos min, BlockPos max) {}
+
+    public Selection selection(int minHeight, int maxHeight) {
+        if (radius <= 0 || radius > MAX_RADIUS || maxHeight <= minHeight) {
+            throw new IllegalArgumentException("Expected finite build bounds");
+        }
+        return new Selection(new BlockPos(x - radius, minHeight, z - radius),
+                new BlockPos(x + radius - 1, maxHeight - 1, z + radius - 1));
+    }
+
     public boolean contains(double blockX, double blockZ) {
         return !limited() || (blockX >= x - radius && blockX < x + radius
                 && blockZ >= z - radius && blockZ < z + radius);

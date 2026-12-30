@@ -81,7 +81,7 @@ public class RandomUtility {
     }
 
     public static String formattedCooldown(long ticks) {
-        int realTime = (int) (ticks / 20);
+        int realTime = (int) Math.ceilDiv(Math.max(0L, ticks), 20L);
         int min = realTime / 60;
         String sec = String.format("%02d", realTime % 60);
 

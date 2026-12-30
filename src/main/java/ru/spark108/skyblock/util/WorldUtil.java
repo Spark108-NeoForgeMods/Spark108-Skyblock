@@ -9,6 +9,9 @@ import ru.spark108.skyblock.config.SpawnSettings;
 import ru.spark108.skyblock.config.common.*;
 import ru.spark108.skyblock.data.SkyblockSavedData;
 import ru.spark108.skyblock.data.Team;
+import ru.spark108.skyblock.events.SkyblockHooks;
+import ru.spark108.skyblock.events.SkyblockManageTeamEvent;
+import ru.spark108.skyblock.gui.permissions.PermissionBridge;
 import ru.spark108.skyblock.registration.ModBlockTags;
 import ru.spark108.skyblock.world.chunkgenerators.SkyblockEndChunkGenerator;
 import ru.spark108.skyblock.world.chunkgenerators.SkyblockNoiseBasedChunkGenerator;
@@ -17,6 +20,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -27,53 +31,83 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Climate;
+import net.minecraft.world.phys.Vec3;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Random;
+import javax.annotation.Nullable;
+import java.util.Set;
 
 public class WorldUtil {
 
     public static void teleportToIsland(ServerPlayer player, Team team) {
-        MinecraftServer server = player.getServer();
+        Component failure = tryTeleportToIsland(player, team);
+        if (failure != null) player.sendSystemMessage(failure);
+    }
+
+    /** Return a failure before consuming a teleport cooldown when there is no safe destination. */
+    @Nullable
+    public static Component tryTeleportToIsland(ServerPlayer player, Team team) {
+        MinecraftServer server = player.serverLevel().getServer();
 
         if (WorldConfig.leaveToOverworld && team.isSpawn()) {
             Team playersTeam = SkyblockSavedData.get(player.serverLevel()).getTeamFromPlayer(player);
             if (playersTeam == null || playersTeam.isSpawn()) {
-                //noinspection DataFlowIssue
                 ServerLevel overworld = server.overworld();
                 BlockPos worldSpawn = overworld.getSharedSpawnPos();
-                player.teleportTo(overworld, worldSpawn.getX(), worldSpawn.getY(), worldSpawn.getZ(), 0, 0);
-                return;
+                Vec3 target = IslandSpawn.nearby(overworld, team, worldSpawn);
+                if (target != null) {
+                    player.teleportTo(overworld, target.x, target.y, target.z, 0, 0);
+                    return player.serverLevel() == overworld ? null : SkyComponents.DENIED_TELEPORT_TO_SPAWN;
+                }
             }
         }
 
-        //noinspection ConstantConditions
-        ServerLevel level;
-        if (InfiniverseCompat.useInfiniverse()) {
-            ResourceKey<Level> teamLevelKey = team.getTeamLevelKey();
-            if (server.getLevel(teamLevelKey) == null) {
-                SkyblockSavedData.get(server.overworld()).restoreTeamDimensions(team);
-            }
-            level = server.getLevel(teamLevelKey);
-            if (level == null) {
-                SkyBlock.getLogger().error("Team dimension {} is unavailable", teamLevelKey.location());
-                return;
-            }
-        } else {
-            level = WorldUtil.getConfiguredLevel(server);
+        ServerLevel level = team.getLevel();
+        if (level == null) {
+            SkyblockSavedData.get(server.overworld()).restoreTeamDimensions(team);
+            level = team.getLevel();
+        }
+        if (level == null) {
+            SkyBlock.getLogger().error("Team dimension {} is unavailable", team.getTeamLevelKey().location());
+            return SkyComponents.ERROR_TEAM_NOT_EXIST;
         }
 
-        TemplatesConfig.Spawn spawn = WorldUtil.validPosition(level, team);
-        player.teleportTo(level, spawn.pos().getX() + 0.5, spawn.pos().getY() + 0.2, spawn.pos().getZ() + 0.5, spawn.direction().getYRot(), 0);
+        var spawn = IslandSpawn.destination(level, team);
+        if (spawn == null) return Component.translatable("spark108_skyblock.command.error.spawn_missing");
+        Vec3 target = spawn.position();
+        player.teleportTo(level, target.x, target.y, target.z, spawn.yaw(), 0);
+        if (player.serverLevel() != level) return Component.translatable("screen.spark108_skyblock.gui.text.teleport_cancelled");
 
-        if (player.getRespawnPosition() == null && team.hasPlayer(player)) {
-            player.setRespawnPosition(level.dimension(), spawn.pos(), spawn.direction().getYRot(), true, false);
+        if (team.hasPlayer(player) && (player.getRespawnPosition() == null || player.isRespawnForced())) {
+            player.setRespawnPosition(level.dimension(), BlockPos.containing(target), spawn.yaw(), true, false);
         }
 
         if (PermissionsConfig.Teleports.negateFallDamage) {
             player.fallDistance = 0;
         }
+        return null;
+    }
+
+    /** The client selects a team, never coordinates or a facing direction. */
+    @Nullable
+    public static Component updateIslandSpawn(ServerPlayer player, Team team) {
+        if (team.isSpawn() || !PermissionBridge.canManage(player, team, PermissionBridge.Node.EDIT_SPAWNS)) {
+            return SkyComponents.DISABLED_MODIFY_SPAWNS;
+        }
+        ServerLevel level = player.serverLevel();
+        BlockPos pos = player.blockPosition().immutable();
+        if (team.getLevel() != level || !IslandSpawn.bounds(level, team).contains(pos)) {
+            return Component.translatable("spark108_skyblock.command.error.spawn_world");
+        }
+        Vec3 landing = IslandSpawn.safePosition(level, pos);
+        if (landing == null || Math.abs(landing.y - player.getY()) > 1.0E-4) {
+            return Component.translatable("spark108_skyblock.command.error.spawn_unsafe");
+        }
+        Direction direction = player.getDirection();
+        if (SkyblockHooks.onAddSpawn(player, team, pos, direction).getLeft() == SkyblockManageTeamEvent.Result.DENY) {
+            return SkyComponents.DENIED_CREATE_SPAWN;
+        }
+        team.setPossibleSpawns(Set.of(new TemplatesConfig.Spawn(pos, SpawnDirection.fromDirection(direction))));
+        return null;
     }
 
     public static boolean isSkyblock(Level level) {
@@ -223,29 +257,6 @@ public class WorldUtil {
         }
 
         return configLevel != null ? configLevel : server.overworld();
-    }
-
-    private static TemplatesConfig.Spawn validPosition(ServerLevel level, Team team) {
-        boolean limited = !team.isSpawn() && ru.spark108.skyblock.protection.IslandAccess.isIsland(level.dimension().location());
-        var area = ru.spark108.skyblock.protection.IslandAccess.bounds(team);
-        List<TemplatesConfig.Spawn> spawns = new ArrayList<>(team.getPossibleSpawns());
-        if (limited) spawns.removeIf(point -> !area.contains(point.pos()));
-        Random random = new Random();
-        while (!spawns.isEmpty()) {
-            TemplatesConfig.Spawn spawn = spawns.get(random.nextInt(spawns.size()));
-            if (isValidSpawn(level, spawn.pos())) {
-                return spawn;
-            }
-
-            spawns.remove(spawn);
-        }
-
-        SkyBlock.getLogger().info("No valid spawn position found, searching...");
-        TemplatesConfig.Spawn spawn = team.getPossibleSpawns().stream()
-                .filter(point -> !limited || area.contains(point.pos())).findAny()
-                .orElse(new TemplatesConfig.Spawn(team.getIsland().getCenter(), SpawnDirection.SOUTH));
-
-        return new TemplatesConfig.Spawn(PositionHelper.findPos(spawn.pos(), blockPos -> (!limited || area.contains(blockPos)) && isValidSpawn(level, blockPos), SpawnConfig.radiusToFindValidSpawn), spawn.direction());
     }
 
     public static boolean isValidSpawn(Level level, BlockPos pos) {

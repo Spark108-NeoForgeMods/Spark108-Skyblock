@@ -4,11 +4,24 @@ import org.moddingx.libx.annotation.config.RegisterConfig;
 import org.moddingx.libx.config.Config;
 import org.moddingx.libx.config.validate.IntRange;
 
+import java.util.List;
+
 @RegisterConfig("borders")
 public class BorderConfig {
     public enum Mode { HARD_BORDER, SOFT_BORDER, BUILD_ONLY }
 
-    @Config("Default island radius in blocks. The side length is twice this value.")
+    /** Radius is the number of extra blocks per purchase. Price is for the whole offer. */
+    public record ExpansionOffer(int radius, double price, String currency) {}
+
+    @Config({"Permanent island expansions. Each entry is one purchase: bonus radius, total price and EconomyAPI currency.",
+            "Use auto for the default currency. Multiple offers can have different prices and currencies.",
+            "An empty list disables purchases. Only the island owner can pay."})
+    public static List<ExpansionOffer> expansionOffers = List.of(
+            new ExpansionOffer(1, 1000, "auto"),
+            new ExpansionOffer(2, 2000, "auto"),
+            new ExpansionOffer(3, 3000, "auto"));
+
+    @Config("Base radius if the owner has no LuckPerms size metadata. Purchased blocks are added to the base.")
     @IntRange(min = 1, max = 29999984)
     public static int defaultRadius = 128;
 

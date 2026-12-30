@@ -15,6 +15,7 @@ import ru.spark108.skyblock.client.GameProfileCache;
 import ru.spark108.skyblock.config.common.ProtectionConfig;
 import ru.spark108.skyblock.data.SkyblockSavedData;
 import ru.spark108.skyblock.data.Team;
+import ru.spark108.skyblock.gui.permissions.PermissionBridge;
 
 import javax.annotation.Nullable;
 import java.util.List;
@@ -25,7 +26,8 @@ public final class ProtectionCommands {
 
     public static ArgumentBuilder<CommandSourceStack, ?> register() {
         var root = Commands.literal("protection").executes(ProtectionCommands::show)
-                .then(Commands.literal("show").executes(ProtectionCommands::show))
+                .then(Commands.literal("show").executes(ProtectionCommands::show)
+                        .then(Commands.literal("here").executes(ctx -> show(ctx, true))))
                 .then(Commands.literal("toggle").then(Commands.argument("key", StringArgumentType.word())
                         .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(IslandPolicy.FLAGS, builder))
                         .executes(ProtectionCommands::toggle)))
@@ -67,10 +69,10 @@ public final class ProtectionCommands {
     public static Component applyFromGui(ServerPlayer player, UUID teamId, String action, String argument, boolean enabled) {
         SkyblockSavedData data = SkyblockSavedData.get(player.serverLevel());
         Team team = data.getTeam(teamId);
-        if (team == null || team.isSpawn() || !team.hasPlayer(player) || !team.policy().isOwner(player.getUUID())) {
-            return Component.literal("Требуются права владельца выбранного острова");
+        if (team == null || !PermissionBridge.canManage(player, team, PermissionBridge.protectionAction(action))) {
+            return Component.literal("Недостаточно прав на выбранном острове");
         }
-        if (data.getTeamFromPlayer(player) != team) return conflict();
+        if (team.hasPlayer(player) && data.getTeamFromPlayer(player) != team) return conflict();
         return switch (action) {
             case "toggle" -> setFlag(player, team, argument, enabled);
             case "trust", "untrust", "ban", "unban", "transfer" ->
@@ -84,17 +86,25 @@ public final class ProtectionCommands {
     }
 
     private static int show(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        return show(ctx, false);
+    }
+
+    private static int show(CommandContext<CommandSourceStack> ctx, boolean current) throws CommandSyntaxException {
         var source = ctx.getSource();
-        Team team = own(source, false);
-        if (team == null) return 0;
+        Team team = current ? IslandAccess.team(source.getPlayerOrException().serverLevel()) : own(source, false);
+        if (team == null || current && !PermissionBridge.canView(source.getPlayerOrException(), team)) return 0;
+        return showBounds(source, team);
+    }
+
+    public static int showBounds(CommandSourceStack source, Team team) {
         var bounds = IslandAccess.bounds(team);
         int r = bounds.radius();
         String text = !bounds.limited() ? "Без ограничений" : "Размер " + r*2 + " × " + r*2
                 + " • X " + (bounds.x()-r) + " … " + (bounds.x()+r-1)
                 + " • Z " + (bounds.z()-r) + " … " + (bounds.z()+r-1);
-        source.sendSuccess(() -> Component.literal(team.getName() + " • " + text), false);
+        source.sendSystemMessage(Component.literal(team.getName() + " • " + text));
         if (team.policy().graceUntil() > System.currentTimeMillis()) {
-            source.sendSuccess(() -> Component.literal("Срок демонтажа до " + java.time.Instant.ofEpochMilli(team.policy().graceUntil())), false);
+            source.sendSystemMessage(Component.literal("Срок демонтажа до " + java.time.Instant.ofEpochMilli(team.policy().graceUntil())));
         }
         return 1;
     }
@@ -188,7 +198,8 @@ public final class ProtectionCommands {
 
     private static void eject(CommandSourceStack source, Team team) {
         for (var player : List.copyOf(source.getServer().getPlayerList().getPlayers())) {
-            if (IslandAccess.team(player.serverLevel()) == team && !team.hasPlayer(player) && !IslandAccess.bypass(player)) {
+            if (IslandAccess.team(player.serverLevel()) == team && !team.hasPlayer(player) && !IslandAccess.bypass(player)
+                    && player != source.getEntity()) {
                 IslandBorders.eject(player);
             }
         }

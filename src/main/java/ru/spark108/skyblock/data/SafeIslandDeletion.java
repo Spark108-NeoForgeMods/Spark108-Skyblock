@@ -3,6 +3,7 @@ package ru.spark108.skyblock.data;
 import ru.spark108.skyblock.SkyBlock;
 import ru.spark108.skyblock.config.common.InventoryConfig;
 import ru.spark108.skyblock.compat.infiniverse.InfiniverseCompat;
+import ru.spark108.skyblock.limits.IslandCounts;
 import ru.spark108.skyblock.util.RandomUtility;
 import ru.spark108.skyblock.util.SkyComponents;
 import ru.spark108.skyblock.util.WorldUtil;
@@ -71,9 +72,12 @@ public final class SafeIslandDeletion {
             }
 
             SkyblockSavedData data = SkyblockSavedData.get(server.overworld());
-            if (relocatePlayers(server, data, pending.dimensions(), Set.of(), false) > 0 || hasLoadedChunks(server, pending.dimensions())) {
+            if (relocatePlayers(server, data, pending.dimensions(), Set.of(), false) > 0) {
+                entry.setValue(new PendingDeletion(pending.requestedBy(), pending.teamName(), pending.dimensions(),
+                        server.getTickCount() + MINIMUM_UNLOAD_TICKS));
                 continue;
             }
+            if (IslandCounts.isScanning() || hasLoadedChunks(server, pending.dimensions())) continue;
 
             for (ResourceKey<Level> dimension : pending.dimensions()) {
                 if (server.getLevel(dimension) != null) {
@@ -101,13 +105,17 @@ public final class SafeIslandDeletion {
             return 0;
         }
         Team spawn = data.getSpawn();
+        boolean changed = false;
         for (ServerPlayer onlinePlayer : playersToRelocate) {
             if (dropInventories && members.contains(onlinePlayer.getUUID()) && InventoryConfig.dropItems) {
                 RandomUtility.dropInventories(onlinePlayer);
+                changed = true;
             }
-            WorldUtil.teleportToIsland(onlinePlayer, spawn);
+            var failure = WorldUtil.tryTeleportToIsland(onlinePlayer, spawn);
+            if (failure == null) changed = true;
+            else onlinePlayer.sendSystemMessage(failure);
         }
-        server.getPlayerList().saveAll();
+        if (changed) server.getPlayerList().saveAll();
         return playersToRelocate.size();
     }
 
