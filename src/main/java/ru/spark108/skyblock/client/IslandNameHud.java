@@ -1,7 +1,6 @@
 package ru.spark108.skyblock.client;
 
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -20,7 +19,7 @@ import java.util.UUID;
 final class IslandNameHud {
     private IslandNameHud() {}
 
-    static void render(GuiGraphics graphics, DeltaTracker delta) {
+    static void render(GuiGraphics graphics) {
         Minecraft client = Minecraft.getInstance();
         if (client.level == null || client.player == null || client.options.hideGui
                 || client.getDebugOverlay().showDebugScreen()) return;
