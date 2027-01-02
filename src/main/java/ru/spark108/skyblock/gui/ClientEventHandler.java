@@ -2,6 +2,15 @@ package ru.spark108.skyblock.gui;
 
 import ru.spark108.skyblock.SkyBlock;
 import ru.spark108.skyblock.gui.network.handler.SyncIslandLevel;
+import ru.spark108.skyblock.gui.network.handler.OpenWelcome;
+import ru.spark108.skyblock.gui.network.handler.WelcomeAction;
+import ru.spark108.skyblock.gui.client.screen.WelcomeScreen;
+import ru.spark108.skyblock.gui.client.screen.notification.InformationScreen;
+import ru.spark108.skyblock.gui.util.ComponentBuilder;
+import ru.spark108.skyblock.welcome.WelcomeRewards;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+
 import ru.spark108.skyblock.gui.network.handler.SyncIslandLimits;
 import ru.spark108.skyblock.gui.client.screen.info.IslandLimitsScreen;
 import ru.spark108.skyblock.gui.network.handler.SyncIslandScore;
@@ -29,7 +38,10 @@ import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 
+import java.util.Locale;
+
 public class ClientEventHandler {
+    private static OpenWelcome.Message pendingWelcome;
 
     public ClientEventHandler(IEventBus modBus) {
         modBus.addListener(this::registerCustomTooltipComponents);
@@ -38,9 +50,36 @@ public class ClientEventHandler {
 
     @SubscribeEvent
     public void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+        pendingWelcome = null;
         PermissionBridge.setClientMask(0);
         SyncIslandLevel.clear();
         SyncTeleportTimes.clear();
+    }
+
+    public static void receiveWelcome(OpenWelcome.Message message) {
+        if (message.update() && pendingWelcome == null) return;
+        pendingWelcome = message;
+        Minecraft client = Minecraft.getInstance();
+        if (client.screen instanceof WelcomeScreen screen) {
+            screen.updateRewards(message.hasIsland(), message.rewards());
+            if (message.result() != WelcomeRewards.Result.NONE && message.result() != WelcomeRewards.Result.SUCCESS) {
+                InformationScreen.open(ComponentBuilder.text("welcome.result." + message.result().name().toLowerCase(Locale.ROOT)));
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public void showWelcome(ClientTickEvent.Post event) {
+        if (pendingWelcome == null) return;
+        Minecraft client = Minecraft.getInstance();
+        // Login may be followed by a spawn teleport or a resource pack prompt. Wait for normal play.
+        if (client.level == null || client.player == null || !client.player.isAlive() || client.player.isRemoved()
+                || client.screen != null || client.getOverlay() != null || client.getConnection() == null) return;
+        client.setScreen(new WelcomeScreen(pendingWelcome.lines(), pendingWelcome.hasIsland(), pendingWelcome.rewards(),
+                () -> PacketDistributor.sendToServer(WelcomeAction.Message.CLAIM), () -> {
+                    pendingWelcome = null;
+                    PacketDistributor.sendToServer(WelcomeAction.Message.ACKNOWLEDGE);
+                }));
     }
 
     @SubscribeEvent

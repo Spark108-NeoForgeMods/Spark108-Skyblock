@@ -7,7 +7,6 @@ import ru.spark108.skyblock.config.values.providers.SpawnsProvider;
 import ru.spark108.skyblock.template.TemplateInfo;
 import ru.spark108.skyblock.util.WorldUtil;
 import net.minecraft.core.BlockPos;
-import org.moddingx.libx.annotation.config.RegisterConfig;
 import org.moddingx.libx.config.Config;
 
 import java.util.List;
@@ -15,7 +14,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-@RegisterConfig("templates")
 public class TemplatesConfig {
 
     @Config({"The template which will be used for spawn only",

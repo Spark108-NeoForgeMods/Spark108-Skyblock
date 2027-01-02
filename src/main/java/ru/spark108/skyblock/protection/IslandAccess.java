@@ -73,8 +73,12 @@ public final class IslandAccess {
         return has(player, node, false);
     }
 
+    public static boolean luckPermsLoaded() {
+        return ModList.get().isLoaded("luckperms");
+    }
+
     public static boolean has(ServerPlayer player, String node, boolean fallback) {
-        return !(player instanceof FakePlayer) && ModList.get().isLoaded("luckperms")
+        return !(player instanceof FakePlayer) && luckPermsLoaded()
                 && IslandLuckPerms.has(player, node, fallback);
     }
 
@@ -111,7 +115,7 @@ public final class IslandAccess {
 
     public static void refresh(MinecraftServer server, Team team) {
         if (team.isSpawn()) return;
-        if (team.policy().owner() != null && ModList.get().isLoaded("luckperms")) {
+        if (team.policy().owner() != null && luckPermsLoaded()) {
             IslandLuckPerms.refresh(server, team);
         } else if (team.policy().updatePermission(0, System.currentTimeMillis())) {
             team.updateLastChanged();

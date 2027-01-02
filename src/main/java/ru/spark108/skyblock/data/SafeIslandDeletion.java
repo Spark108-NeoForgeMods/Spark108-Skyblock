@@ -36,6 +36,12 @@ public final class SafeIslandDeletion {
     static void enqueue(MinecraftServer server, SkyblockSavedData data, Team team,
             Set<ResourceKey<Level>> dimensions, @Nullable ServerPlayer requester) {
         relocatePlayers(server, data, dimensions, team.getPlayers(), true);
+        enqueueCleanup(server, team, dimensions, requester);
+    }
+
+    // Failed creation has no departing players. Only dispose of the partial team's dimensions.
+    static void enqueueCleanup(MinecraftServer server, Team team, Set<ResourceKey<Level>> dimensions,
+                               @Nullable ServerPlayer requester) {
         for (ResourceKey<Level> key : dimensions) {
             ru.spark108.skyblock.compat.opac.OpacCompat.clearIsland(server, key);
             ServerLevel level = server.getLevel(key);

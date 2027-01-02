@@ -5,14 +5,12 @@ import ru.spark108.skyblock.config.SpawnSettings;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
-import org.moddingx.libx.annotation.config.RegisterConfig;
 import org.moddingx.libx.config.Config;
 import org.moddingx.libx.config.validate.IntRange;
 import org.moddingx.libx.util.data.ResourceList;
 
 import java.util.List;
 
-@RegisterConfig("spawn")
 public class SpawnConfig {
 
     @Config("The entities which you can interact with within the spawn protection")

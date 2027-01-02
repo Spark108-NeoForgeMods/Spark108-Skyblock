@@ -1,12 +1,10 @@
 package ru.spark108.skyblock.config.common;
 
-import org.moddingx.libx.annotation.config.RegisterConfig;
 import org.moddingx.libx.config.Config;
 import org.moddingx.libx.config.validate.IntRange;
 
 import java.util.List;
 
-@RegisterConfig("borders")
 public class BorderConfig {
     public enum Mode { HARD_BORDER, SOFT_BORDER, BUILD_ONLY }
 

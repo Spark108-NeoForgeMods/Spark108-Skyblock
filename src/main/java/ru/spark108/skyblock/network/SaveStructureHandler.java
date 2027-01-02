@@ -56,7 +56,7 @@ public class SaveStructureHandler extends PacketHandler<SaveStructureHandler.Mes
             player.setItemInHand(InteractionHand.MAIN_HAND, stack);
         }
 
-        Path fullPath = msg.settings.saveToConfig() ? SkyPaths.MOD_CONFIG.resolve(name) : SkyPaths.MOD_EXPORTS.resolve(name);
+        Path fullPath = msg.settings.saveToConfig() ? SkyPaths.CORE_CONFIG.resolve(name) : SkyPaths.MOD_EXPORTS.resolve(name);
         Path savedPath = FMLPaths.GAMEDIR.get().relativize(fullPath);
         MutableComponent component = SkyComponents.SCHEMATIC_SAVED.apply(savedPath.toString().replace('\\', '/'));
         SkyBlock.getLogger().info("Saved structure (and spawn points) to: {}", fullPath);

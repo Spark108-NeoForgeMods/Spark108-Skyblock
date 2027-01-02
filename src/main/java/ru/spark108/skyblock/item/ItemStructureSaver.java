@@ -5,6 +5,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import ru.spark108.skyblock.SkyBlock;
 import ru.spark108.skyblock.client.ClientUtil;
+import ru.spark108.core.ConfigurationSection;
+import ru.spark108.skyblock.config.SkyBlockConfigs;
 import ru.spark108.skyblock.config.common.TemplatesConfig;
 import ru.spark108.skyblock.network.ExportErrorHandler;
 import ru.spark108.skyblock.registration.ModDataComponentTypes;
@@ -31,11 +33,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.moddingx.libx.annotation.meta.RemoveIn;
-import org.moddingx.libx.config.ConfigManager;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -245,12 +244,15 @@ public class ItemStructureSaver extends Item {
 
     private static String exportToConfig(@Nullable ServerPlayer player, Level level, ItemStack stack, StructureSaverSettings settings, Set<TemplatesConfig.Spawn> spawnPositions, StructureTemplate template) {
         StructureSaverSettings.Type type = stack.getOrDefault(ModDataComponentTypes.structureSaverType, StructureSaverSettings.Type.ISLAND);
-        Path configFile = SkyPaths.MOD_CONFIG.resolve("templates.json5");
+        Path configFile = SkyPaths.CORE_CONFIG.resolve("templates.json5");
         try {
-            JsonObject config = SkyBlock.PRETTY_GSON.fromJson(Files.readString(configFile), JsonObject.class);
+            ConfigurationSection config = SkyBlockConfigs.templates();
 
             // add template
-            Path templatePath = RandomUtility.getFilePath(type.getOutputPath(), settings.name(), settings.nbtToSnbt() ? "snbt" : "nbt");
+            // A registered island ID is shared by both structure formats.
+            Path templatePath = RandomUtility.getFilePath(type.getOutputPath(), settings.name(), settings.nbtToSnbt() ? "snbt" : "nbt",
+                    id -> type == StructureSaverSettings.Type.ISLAND
+                            && TemplatesConfig.templateList.stream().anyMatch(info -> info.name().equalsIgnoreCase(id)));
             if (ItemStructureSaver.trySaveTemplate(settings.nbtToSnbt(), template, templatePath)) {
                 return null;
             }
@@ -258,7 +260,8 @@ public class ItemStructureSaver extends Item {
             switch (type) {
                 case ISLAND -> {
                     JsonObject spawnsJson = TemplateUtil.spawnsAsJson(spawnPositions);
-                    ItemStructureSaver.addSpawnsToConfig(config, spawnsJson, settings);
+                    JsonObject spawns = config.get("spawnPointReferences").getAsJsonObject();
+                    spawns.add(ItemStructureSaver.getAvailablePropertyName(spawns, settings.name()), spawnsJson);
 
                     String fileName = templatePath.getFileName().toFile().getName();
                     int dot = fileName.lastIndexOf(".");
@@ -269,13 +272,10 @@ public class ItemStructureSaver extends Item {
                     islandObject.addProperty("file", fileName);
                     islandObject.add("spawns", spawnsJson);
 
-                    if (!config.has("templateList")) {
-                        config.add("templateList", new JsonArray());
-                    }
-
-                    JsonArray templateList = config.getAsJsonArray("templateList");
+                    JsonArray templateList = config.get("templateList").getAsJsonArray();
                     templateList.add(islandObject);
-                    config.add("templateList", templateList);
+                    config.setValue("spawnPointReferences", spawns);
+                    config.setValue("templateList", templateList);
                 }
                 case SPREAD -> {
                     JsonObject spreadObject = new JsonObject();
@@ -292,46 +292,23 @@ public class ItemStructureSaver extends Item {
                     JsonArray spreadsArray = new JsonArray();
                     spreadsArray.add(spreadObject);
 
-                    if (!config.has("spreadReferences")) {
-                        config.add("spreadReferences", new JsonObject());
-                    }
-
-                    JsonObject spreadReferences = config.getAsJsonObject("spreadReferences");
+                    JsonObject spreadReferences = config.get("spreadReferences").getAsJsonObject();
                     String name = ItemStructureSaver.getAvailablePropertyName(spreadReferences, settings.name());
                     spreadReferences.add(name, spreadsArray);
-                    config.add("spreadReferences", spreadReferences);
+                    config.setValue("spreadReferences", spreadReferences);
                 }
             }
 
-            // write and reload config
-            Files.writeString(configFile, SkyBlock.PRETTY_GSON.toJson(config));
-            ConfigManager.reloadConfig(TemplatesConfig.class);
-            if (FMLEnvironment.dist == Dist.DEDICATED_SERVER) {
-                ConfigManager.reloadConfig(TemplatesConfig.class);
-//                ConfigManager.synchronize(level.getServer(), TemplatesConfig.class);
-            }
-
-            return configFile.getFileName().toString();
+            return SkyPaths.CORE_CONFIG.relativize(templatePath).toString();
         } catch (Exception e) {
             if (player != null) {
                 PacketDistributor.sendToPlayer(player, new ExportErrorHandler.Message(
                         configFile.toString(),
-                        e.getCause().getMessage() != null ? e.getCause().getMessage() : "Unknown reason"));
+                        e.getMessage() != null ? e.getMessage() : "Unknown reason"));
             }
 
-            throw new IllegalStateException("Failed to overwrite config " + configFile.getFileName());
+            throw new IllegalStateException("Failed to overwrite config " + configFile.getFileName(), e);
         }
-    }
-
-    private static void addSpawnsToConfig(JsonObject config, JsonObject json, StructureSaverSettings settings) {
-        if (!config.has("spawnPointReferences")) {
-            config.add("spawnPointReferences", new JsonObject());
-        }
-
-        JsonObject spawns = config.getAsJsonObject("spawnPointReferences");
-        String spawnsName = ItemStructureSaver.getAvailablePropertyName(config, settings.name());
-        spawns.add(spawnsName, json);
-        config.add("spawnPointReferences", spawns);
     }
 
     private static String getAvailablePropertyName(JsonObject config, String name) {

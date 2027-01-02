@@ -1,6 +1,7 @@
 package ru.spark108.skyblock.gui.network.handler;
 
 import ru.spark108.skyblock.SkyBlock;
+import ru.spark108.skyblock.gui.client.screen.CreateTeamScreen;
 import ru.spark108.skyblock.gui.client.screen.notification.InformationScreen;
 import ru.spark108.skyblock.gui.util.LoadingResult;
 import net.minecraft.ChatFormatting;
@@ -33,6 +34,7 @@ public class SendLoadingResult extends PacketHandler<SendLoadingResult.Message> 
                 ctx.player().sendSystemMessage(msg.reason.copy().withStyle(ChatFormatting.GOLD));
             }
             case FAIL -> {
+                if (Minecraft.getInstance().screen instanceof CreateTeamScreen screen) screen.creationFailed();
                 InformationScreen.open(msg.reason);
             }
         }

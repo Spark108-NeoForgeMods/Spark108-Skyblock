@@ -1,11 +1,9 @@
 package ru.spark108.skyblock.config.common;
 
-import org.moddingx.libx.annotation.config.RegisterConfig;
 import org.moddingx.libx.config.Config;
 
 import java.util.List;
 
-@RegisterConfig("protection")
 public class ProtectionConfig {
     @Config("Apply access rules on private team dimensions. Build limits are configured separately.")
     public static boolean enabled = true;

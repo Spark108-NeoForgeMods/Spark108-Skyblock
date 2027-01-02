@@ -1,11 +1,9 @@
 package ru.spark108.skyblock.config.common;
 
 import net.minecraft.resources.ResourceLocation;
-import org.moddingx.libx.annotation.config.RegisterConfig;
 import org.moddingx.libx.config.Config;
 import org.moddingx.libx.util.data.ResourceList;
 
-@RegisterConfig("structures")
 public class StructuresConfig {
 
     @Config({"All the structures that should be generated.",

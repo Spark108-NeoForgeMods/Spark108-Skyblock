@@ -40,6 +40,7 @@ import javax.annotation.Nonnull;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.function.Predicate;
 
 public class RandomUtility {
 
@@ -240,16 +241,16 @@ public class RandomUtility {
     }
 
     public static Path getFilePath(Path parentFolder, String name, String extension) {
-        int index = 0;
-        String filename;
-        Path filepath;
-        do {
-            filename = ((name == null || name.isBlank()) ? "template" : RandomUtility.normalize(name)) + ((index == 0) ? "" : "_" + index) + "." + extension;
-            index++;
-            filepath = parentFolder.resolve(filename);
-        } while (Files.exists(filepath));
+        return getFilePath(parentFolder, name, extension, unused -> false);
+    }
 
-        return filepath;
+    public static Path getFilePath(Path parentFolder, String name, String extension, Predicate<String> reserved) {
+        String base = name == null || name.isBlank() ? "template" : normalize(name);
+        for (int index = 0; ; index++) {
+            String id = index == 0 ? base : base + "_" + index;
+            Path file = parentFolder.resolve(id + "." + extension);
+            if (!Files.exists(file) && !reserved.test(id)) return file;
+        }
     }
 
     public static String shorten(@Nonnull Font font, String name, int length) {

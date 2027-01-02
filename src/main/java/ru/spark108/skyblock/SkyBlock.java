@@ -7,6 +7,7 @@ import ru.spark108.skyblock.compat.ftbquests.IslandExpansionReward;
 import ru.spark108.skyblock.compat.heracles.HeraclesCompat;
 import ru.spark108.skyblock.compat.minemention.MineMentionCompat;
 import ru.spark108.skyblock.config.common.PermissionsConfig;
+import ru.spark108.skyblock.config.SkyBlockConfigs;
 import ru.spark108.skyblock.datagen.*;
 import ru.spark108.skyblock.network.SkyNetwork;
 import ru.spark108.skyblock.template.TemplateLoader;
@@ -48,7 +49,8 @@ public final class SkyBlock extends ModXRegistration {
         instance = this;
         this.network = new SkyNetwork(this);
 
-        SkyPaths.createDirectories();
+        SkyPaths.initialize();
+        SkyBlockConfigs.register();
         NeoForge.EVENT_BUS.register(new SpawnProtectionEvents());
 
         if (dist == Dist.CLIENT) {

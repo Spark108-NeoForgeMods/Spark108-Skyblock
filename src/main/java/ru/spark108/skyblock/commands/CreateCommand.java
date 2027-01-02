@@ -5,8 +5,13 @@ import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import ru.spark108.skyblock.data.SkyblockSavedData;
 import ru.spark108.skyblock.data.Team;
+import ru.spark108.skyblock.data.TemplateData;
 import ru.spark108.skyblock.events.SkyblockHooks;
+import ru.spark108.skyblock.gui.util.ComponentBuilder;
 import ru.spark108.skyblock.permissions.PermissionManager;
+import ru.spark108.skyblock.template.ConfiguredTemplate;
+import ru.spark108.skyblock.template.TemplateAccess;
+import ru.spark108.skyblock.template.TemplateLoader;
 import ru.spark108.skyblock.util.NameGenerator;
 import ru.spark108.skyblock.util.SkyComponents;
 import ru.spark108.skyblock.util.WorldUtil;
@@ -34,11 +39,6 @@ public class CreateCommand {
 
         name = CreateCommand.generateName(name, data);
 
-        if (SkyblockHooks.onCreateTeam(name)) {
-            source.sendFailure(SkyComponents.DENIED_CREATE_TEAM);
-            return 0;
-        }
-
         if (source.getEntity() instanceof ServerPlayer player && data.hasPlayerTeam(player)) {
             source.sendFailure(SkyComponents.ERROR_USER_HAS_TEAM);
             return 0;
@@ -49,7 +49,23 @@ public class CreateCommand {
             return 0;
         }
 
-        Team team = data.createTeam(name);
+        ConfiguredTemplate template = source.getEntity() instanceof ServerPlayer player
+                ? TemplateAccess.forCreation(level, player)
+                : TemplateData.get(level).getConfiguredTemplate();
+        if (template == null) {
+            source.sendFailure(ComponentBuilder.text("empty_templates"));
+            return 0;
+        }
+        if (source.getEntity() instanceof ServerPlayer && TemplateLoader.requiresPayment(template.getName())) {
+            source.sendFailure(ComponentBuilder.text("template_purchase_menu"));
+            return 0;
+        }
+        if (SkyblockHooks.onCreateTeam(name)) {
+            source.sendFailure(SkyComponents.DENIED_CREATE_TEAM);
+            return 0;
+        }
+
+        Team team = data.createTeam(name, template, source.getEntity() instanceof ServerPlayer player ? player : null);
 
         String finalName = name;
         if (team == null) {
@@ -58,7 +74,6 @@ public class CreateCommand {
         }
 
         if (source.getEntity() instanceof ServerPlayer player) {
-            data.addPlayerToTeam(team, player);
             WorldUtil.teleportToIsland(player, team);
 
             source.sendSuccess(() -> SkyComponents.SUCCESS_CREATE_TEAM.apply(finalName), true);

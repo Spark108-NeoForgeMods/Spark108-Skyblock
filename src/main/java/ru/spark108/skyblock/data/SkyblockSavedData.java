@@ -12,7 +12,10 @@ import ru.spark108.skyblock.config.common.SpawnConfig;
 import ru.spark108.skyblock.config.common.TemplatesConfig;
 import ru.spark108.skyblock.config.common.WorldConfig;
 import ru.spark108.skyblock.config.values.TemplateSurroundingBlocks;
+import ru.spark108.skyblock.protection.IslandAccess;
 import ru.spark108.skyblock.template.ConfiguredTemplate;
+import ru.spark108.skyblock.template.TemplateAccess;
+import ru.spark108.skyblock.template.TemplateLoader;
 import ru.spark108.skyblock.util.*;
 import ru.spark108.skyblock.world.IslandPos;
 import net.minecraft.ChatFormatting;
@@ -169,7 +172,9 @@ public abstract class SkyblockSavedData extends SavedData {
 
         SkyBlock.getLogger().info("Successfully generated spawn.");
         ServerLevel level = this.getLevel();
-        Team team = this.createTeam("Spawn", TemplatesConfig.mainSpawnIsland.flatMap(templateInfo -> Optional.of(new ConfiguredTemplate(templateInfo))).orElse(TemplateData.get(level).getConfiguredTemplate()));
+        ConfiguredTemplate template = TemplatesConfig.mainSpawnIsland.map(ConfiguredTemplate::new)
+                .orElseGet(() -> TemplateData.get(level).getConfiguredTemplate());
+        Team team = this.placeTeam("Spawn", template, new Team(this, this.nextSpawnPos(template), SPAWN_ID), null);
         //noinspection ConstantConditions
         team.addPlayer(Util.NIL_UUID);
 
@@ -186,7 +191,11 @@ public abstract class SkyblockSavedData extends SavedData {
     }
 
     public Pair<IslandPos, Team> create(String teamName, ConfiguredTemplate template) {
-        Team team = this.createTeamInternally(teamName, template);
+        if ("spawn".equalsIgnoreCase(teamName)) throw new IllegalArgumentException("Reserved team name");
+        return this.registerTeam(teamName, template, new Team(this, this.nextIslandPos(template)));
+    }
+
+    private Pair<IslandPos, Team> registerTeam(String teamName, ConfiguredTemplate template, Team team) {
         this.onTeamCreated(team, template);
         IslandPos islandPos = team.getIsland();
 
@@ -199,17 +208,6 @@ public abstract class SkyblockSavedData extends SavedData {
 
         this.setDirty();
         return Pair.of(islandPos, team);
-    }
-
-    private Team createTeamInternally(String teamName, ConfiguredTemplate template) {
-        IslandPos islandPos;
-        boolean isSpawn = teamName.equalsIgnoreCase("spawn");
-
-        if (isSpawn) {
-            return new Team(this, this.nextSpawnPos(template), SPAWN_ID);
-        }
-
-        return new Team(this, this.nextIslandPos(template));
     }
 
     @Nonnull
@@ -330,12 +328,41 @@ public abstract class SkyblockSavedData extends SavedData {
 
     @Nullable
     public Team createTeam(String teamName, ConfiguredTemplate template) {
-        if (this.teamExists(teamName) || this.getLevel() == null) {
+        return this.createTeam(teamName, template, null);
+    }
+
+    /** Keep the new identity through placement and owner assignment so a failed purchase can be rolled back. */
+    @Nullable
+    public Team createTeam(String teamName, ConfiguredTemplate template, @Nullable ServerPlayer owner) {
+        if ("spawn".equalsIgnoreCase(teamName) || this.teamExists(teamName) || this.getLevel() == null) {
             return null;
         }
+        Team team = new Team(this, this.nextIslandPos(template));
+        Team spawn = this.registry.getById(SPAWN_ID);
+        boolean atSpawn = owner != null && spawn != null && spawn.hasPlayer(owner);
+        boolean complete = false;
+        try {
+            Team result = this.placeTeam(teamName, template, team, owner);
+            complete = result != null;
+            return result;
+        } finally {
+            if (!complete && !SafeIslandDeletion.isPending(team.getId())) {
+                // Removing a normal island drops its members' inventories. A cancelled purchase must not.
+                if (this.getTeam(team.getId()) == team) this.registry.remove(team.getId());
+                if (owner != null) {
+                    if (atSpawn) spawn.getPlayers().add(owner.getUUID());
+                    this.repairBinding(owner.getUUID(), null);
+                }
+                this.setDirtySilently();
+                SafeIslandDeletion.enqueueCleanup(this.getLevel().getServer(), team, this.teamDimensions(team), null);
+                this.setDirty();
+            }
+        }
+    }
 
-        Pair<IslandPos, Team> pair = this.create(teamName, template);
-        Team team = pair.getRight();
+    @Nullable
+    private Team placeTeam(String teamName, ConfiguredTemplate template, Team team, @Nullable ServerPlayer owner) {
+        this.registerTeam(teamName, template, team);
         List<TemplatesConfig.Spawn> possibleSpawns = new ArrayList<>(this.getPossibleSpawns(team.getIsland(), template));
         team.setPossibleSpawns(possibleSpawns);
 
@@ -346,7 +373,7 @@ public abstract class SkyblockSavedData extends SavedData {
         template.placeInWorld(teamLevel, team, TemplateUtil.STRUCTURE_PLACE_SETTINGS, RandomSource.create(), Block.UPDATE_CLIENTS);
         SkyblockSavedData.surround(teamLevel, center, template);
 
-        // team was already added to registry in create(); no need to add again
+        if (owner != null && (!this.addPlayerToTeam(team, owner) || !team.hasPlayer(owner))) return null;
 
         SkyBlock.getLogger().info("Created team {} ({}) at {} with template {}", team.getName(), team.getId(), center, template.getName());
         this.setDirty();
@@ -360,7 +387,16 @@ public abstract class SkyblockSavedData extends SavedData {
 
     @Nullable
     public Team createTeamAndJoin(String teamName, UUID player) {
-        Team team = this.createTeam(teamName);
+        ServerLevel level = this.getLevel();
+        if (level == null || teamName.length() > Team.MAX_NAME_LENGTH) return null;
+        ServerPlayer online = level.getServer().getPlayerList().getPlayer(player);
+        // An offline player's effective LuckPerms contexts are unavailable.
+        if (online == null && IslandAccess.luckPermsLoaded()) return null;
+        ConfiguredTemplate template = online == null
+                ? TemplateLoader.getConfiguredTemplate(TemplateData.get(level).getConfiguredTemplate().getName())
+                : TemplateAccess.forCreation(level, online);
+        if (template == null || TemplateLoader.requiresPayment(template.getName())) return null;
+        Team team = this.createTeam(teamName, template);
         if (team == null) return null;
 
         team.addPlayer(player);
@@ -730,7 +766,7 @@ public abstract class SkyblockSavedData extends SavedData {
             this.setDirty(false);
         } catch (IOException | RuntimeException error) {
             this.setDirtySilently();
-            SkyBlock.getLogger().error("Paid island bonus is active but could not be saved to {}. Will retry at world save.", path, error);
+            SkyBlock.getLogger().error("Island purchase is active but could not be saved to {}. Will retry at world save.", path, error);
         }
     }
 

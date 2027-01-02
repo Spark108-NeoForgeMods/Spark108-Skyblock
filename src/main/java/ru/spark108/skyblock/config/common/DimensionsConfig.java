@@ -1,12 +1,10 @@
 package ru.spark108.skyblock.config.common;
 
 import net.minecraft.resources.ResourceLocation;
-import org.moddingx.libx.annotation.config.RegisterConfig;
 import org.moddingx.libx.config.Config;
 
 import java.util.List;
 
-@RegisterConfig("dimensions")
 public class DimensionsConfig {
 
     public static class Overworld {

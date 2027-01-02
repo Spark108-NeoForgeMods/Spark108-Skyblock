@@ -6,3 +6,7 @@ pluginManagement {
 }
 
 rootProject.name = 'Spark108-Skyblock'
+
+if (!providers.gradleProperty('spark108CoreJar').isPresent()) {
+    includeBuild('../Spark108-Core')
+}

@@ -32,6 +32,8 @@ import ru.spark108.skyblock.template.TemplateLoader;
 import ru.spark108.skyblock.util.RandomUtility;
 import ru.spark108.skyblock.util.SkyPaths;
 import ru.spark108.skyblock.util.WorldUtil;
+import ru.spark108.skyblock.welcome.WelcomeConfig;
+import ru.spark108.skyblock.welcome.WelcomeService;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
@@ -79,7 +81,7 @@ public class EventListener {
 
         SkyPaths.generateDefaultFiles(event.getPlayerList().getServer());
         TemplateLoader.updateTemplates();
-        SkyBlock.getNetwork().updateTemplateNames(TemplateLoader.getTemplateNames());
+        event.getPlayerList().getPlayers().forEach(SkyBlock.getNetwork()::syncTemplates);
     }
 
     @SubscribeEvent
@@ -90,6 +92,7 @@ public class EventListener {
                     .requires(source -> SkyBlockAPI.teamManagementEnabled())
                     .executes(GuiCommand::open)
                     .then(GuiCommand.register())
+                    .then(WelcomeService.command())
                     .then(TopCommand.register())
                     .then(AcceptCommand.register())
                     .then(CreateCommand.register())
@@ -151,6 +154,7 @@ public class EventListener {
     public static void onPlayerLeave(PlayerEvent.PlayerLoggedOutEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         SkyBlock.getNetwork().forgetPermissions(player);
+        WelcomeService.forget(player);
         if (InfiniverseCompat.useInfiniverse() && WorldUtil.isSkyblock(player.level())) {
             Team team = SkyblockSavedData.get(player.level()).getTeamFromPlayer(player);
             if (team != null) {
@@ -173,6 +177,7 @@ public class EventListener {
         if (server.getTickCount() % 40 == 0) {
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
                 SkyBlock.getNetwork().syncPermissions(player);
+                WelcomeService.refresh(player);
             }
         }
         if (WorldConfig.DimensionPerTeam.idleTimeout > 0
@@ -191,7 +196,7 @@ public class EventListener {
         SkyBlock.getNetwork().syncPermissions(player);
         SkyBlock.getNetwork().updateData(player, data);
         SkyBlock.getNetwork().updateProfiles(level);
-        SkyBlock.getNetwork().updateTemplateNames(player, TemplateLoader.getTemplateNames());
+        WelcomeService.join(player, data, player.getPersistentData().getBoolean(SPAWNED_TAG));
         if (WorldUtil.isSkyblock(level) && SkyBlockAPI.isSpawnTeleportEnabled()) {
             GameProfileCache.addProfiles(Set.of(player.getGameProfile()));
 
@@ -321,9 +326,10 @@ public class EventListener {
         SkyPaths.generateDefaultFiles(server);
 
         if (WorldUtil.isSkyblock(server.overworld())) {
+            WelcomeConfig.register(server);
             SkyBlock.getLogger().info("Successfully loaded [Spark108] SkyBlock!");
             TemplateLoader.updateTemplates();
-            SkyBlock.getNetwork().updateTemplateNames(TemplateLoader.getTemplateNames());
+            server.getPlayerList().getPlayers().forEach(SkyBlock.getNetwork()::syncTemplates);
             TemplateData.get(server.overworld());
 
             Set<GameProfile> profiles = RandomUtility.getGameProfiles(server.overworld());

@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'ru.spark108.skyblock'
-version = '1.4.0'
+version = '1.6.0'
 base.archivesName = 'Spark108-Skyblock-neoforge-1.21.1'
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 java.withSourcesJar()
@@ -109,6 +109,12 @@ neoForge {
 }
 
 dependencies {
+    if (providers.gradleProperty('spark108CoreJar').isPresent()) {
+        implementation files(providers.gradleProperty('spark108CoreJar').get())
+    } else {
+        implementation 'ru.spark108:Spark108-Core:1.8.1'
+    }
+
     // FTB Quests provides the reward editor and claim lifecycle only when installed.
     compileOnly('dev.ftb.mods:ftb-quests-neoforge:2101.1.36') { transitive = false }
     compileOnly('dev.ftb.mods:ftb-library-neoforge:2101.1.36') { transitive = false }

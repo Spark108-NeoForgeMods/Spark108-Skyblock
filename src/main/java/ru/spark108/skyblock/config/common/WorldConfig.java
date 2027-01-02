@@ -4,14 +4,12 @@ import com.google.common.collect.Maps;
 import ru.spark108.skyblock.world.flat.FlatLayers;
 import net.minecraft.Util;
 import net.minecraft.world.level.Level;
-import org.moddingx.libx.annotation.config.RegisterConfig;
 import org.moddingx.libx.config.Config;
 import org.moddingx.libx.config.validate.IntRange;
 import org.moddingx.libx.util.data.ResourceList;
 
 import java.util.Map;
 
-@RegisterConfig("world")
 public class WorldConfig {
 
     @Config({"A list of biomes for each dimension.",

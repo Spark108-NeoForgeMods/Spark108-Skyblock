@@ -67,13 +67,22 @@ public class TemplateInfoMapper implements ValueMapper<TemplateInfo, JsonObject>
             allowPaletteSelection = json.get("allowPaletteSelection").getAsBoolean();
         }
 
-        return new TemplateInfo(name, desc, file, spawns, offset, surroundingBlocks, spreads, allowPaletteSelection);
+        String permissionDescription = json.has("permissionDescription") ? json.get("permissionDescription").getAsString() : "";
+        double price = json.has("price") ? json.get("price").getAsDouble() : 0;
+        String currency = json.has("currency") ? json.get("currency").getAsString() : "auto";
+        return new TemplateInfo(name, desc, file, spawns, offset, surroundingBlocks, spreads, allowPaletteSelection,
+                permissionDescription, price, currency);
     }
 
     @Override
     public JsonObject toJson(TemplateInfo templateInfo) {
         JsonObject json = new JsonObject();
         json.addProperty("name", templateInfo.name());
+        json.addProperty("price", templateInfo.price());
+        json.addProperty("currency", templateInfo.currency());
+        if (!templateInfo.permissionDescription().isBlank()) {
+            json.addProperty("permissionDescription", templateInfo.permissionDescription());
+        }
 
         if (!templateInfo.desc().isBlank()) {
             json.addProperty("desc", templateInfo.desc());

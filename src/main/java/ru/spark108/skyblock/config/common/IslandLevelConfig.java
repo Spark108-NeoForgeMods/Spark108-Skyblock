@@ -1,13 +1,11 @@
 package ru.spark108.skyblock.config.common;
 
-import org.moddingx.libx.annotation.config.RegisterConfig;
 import org.moddingx.libx.config.Config;
 import org.moddingx.libx.config.validate.DoubleRange;
 import ru.spark108.skyblock.limits.VanillaIslandPoints;
 
 import java.util.Map;
 
-@RegisterConfig("island_levels")
 public class IslandLevelConfig {
 
     @Config("Points per block without an individual value, including blocks from other mods.")

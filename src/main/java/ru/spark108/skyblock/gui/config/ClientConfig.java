@@ -1,11 +1,9 @@
 package ru.spark108.skyblock.gui.config;
 
-import org.moddingx.libx.annotation.config.RegisterConfig;
 import org.moddingx.libx.config.Config;
 
 import java.text.SimpleDateFormat;
 
-@RegisterConfig(value = "gui", client = true)
 public class ClientConfig {
 
     @Config({

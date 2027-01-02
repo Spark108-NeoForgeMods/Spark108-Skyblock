@@ -1,9 +1,10 @@
 package ru.spark108.skyblock.network;
 
-import com.google.common.collect.Lists;
 import ru.spark108.skyblock.SkyBlock;
+import ru.spark108.skyblock.template.TemplateCatalog;
+import ru.spark108.skyblock.template.TemplateOffer;
 import ru.spark108.skyblock.template.TemplateLoader;
-import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -12,7 +13,9 @@ import net.neoforged.neoforge.network.registration.HandlerThread;
 import org.moddingx.libx.network.PacketHandler;
 
 import javax.annotation.Nonnull;
-import java.util.List;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 
 public class UpdateTemplateNamesHandler extends PacketHandler<UpdateTemplateNamesHandler.Message> {
 
@@ -24,24 +27,37 @@ public class UpdateTemplateNamesHandler extends PacketHandler<UpdateTemplateName
 
     @Override
     public void handle(Message msg, IPayloadContext ctx) {
-        TemplateLoader.updateTemplateNames(msg.names);
+        TemplateLoader.updateClientCatalog(msg.catalog);
     }
 
-    public record Message(List<String> names) implements CustomPacketPayload {
+    public record Message(TemplateCatalog catalog) implements CustomPacketPayload {
 
-        public static final StreamCodec<RegistryFriendlyByteBuf, UpdateTemplateNamesHandler.Message> CODEC = StreamCodec.of(
+        public static final StreamCodec<FriendlyByteBuf, Message> CODEC = StreamCodec.of(
                 (buffer, msg) -> {
-                    buffer.writeVarInt(msg.names.size());
-                    msg.names.forEach(buffer::writeUtf);
+                    buffer.writeVarInt(msg.catalog.names().size());
+                    for (String name : msg.catalog.names()) {
+                        buffer.writeUtf(name);
+                        buffer.writeBoolean(msg.catalog.allowed().contains(name));
+                        buffer.writeUtf(msg.catalog.hints().getOrDefault(name, ""));
+                        TemplateOffer.CODEC.encode(buffer, msg.catalog.offer(name));
+                    }
                 },
                 buffer -> {
-                    List<String> names = Lists.newArrayList();
+                    var names = new ArrayList<String>();
+                    var allowed = new HashSet<String>();
+                    var hints = new HashMap<String, String>();
+                    var prices = new HashMap<String, TemplateOffer>();
                     int size = buffer.readVarInt();
                     for (int i = 0; i < size; i++) {
-                        names.add(buffer.readUtf());
+                        String name = buffer.readUtf();
+                        names.add(name);
+                        if (buffer.readBoolean()) allowed.add(name);
+                        String hint = buffer.readUtf();
+                        if (!hint.isBlank()) hints.put(name, hint);
+                        TemplateOffer offer = TemplateOffer.CODEC.decode(buffer);
+                        if (!offer.free()) prices.put(name, offer);
                     }
-
-                    return new UpdateTemplateNamesHandler.Message(names);
+                    return new Message(new TemplateCatalog(names, allowed, hints, prices));
                 }
         );
 

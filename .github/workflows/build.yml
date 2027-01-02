@@ -12,8 +12,19 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Spark108-Skyblock
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: Spark108-Skyblock
+      - uses: actions/checkout@v4
+        with:
+          repository: Spark108-NeoForgeMods/spark108-core
+          ref: neoforge-1.21.1
+          path: Spark108-Core
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

@@ -13,6 +13,7 @@ import java.util.UUID;
 /** Server-thread bridge. Cache the optional API's methods, but recheck the active provider after reloads. */
 final class ExpansionEconomy {
     enum Payment { PAID, INSUFFICIENT, FAILED }
+    enum Credit { PAID, UNAVAILABLE, INVALID, UNCERTAIN }
 
     private static boolean reported;
     private final Api api;
@@ -25,7 +26,8 @@ final class ExpansionEconomy {
 
     @Nullable
     static ExpansionEconomy current() {
-        if (!ModList.get().isLoaded("spark108_economyapi")) return null;
+        ModList mods = ModList.get();
+        if (mods == null || !mods.isLoaded("spark108_economyapi")) return null;
         return Lazy.API == null ? null : Lazy.API.current();
     }
 
@@ -63,9 +65,41 @@ final class ExpansionEconomy {
     }
 
     Payment withdraw(ServerPlayer player, double amount, String currency) {
-        if (!player.server.isSameThread() || !validAmount(amount) || currency(currency) == null
-                || !provider.equals(invoke(api.provider, null))) return Payment.FAILED;
-        return api.withdraw(player.server, player.getUUID(), amount, currency);
+        if (!player.server.isSameThread()) return Payment.FAILED;
+        return withdraw(player.server, player.getUUID(), amount, currency);
+    }
+
+    boolean canRefund() {
+        return api.deposit != null;
+    }
+
+    private boolean matches(double amount, String unit) {
+        return unit != null && Boolean.TRUE.equals(invoke(api.available, null)) && provider.equals(invoke(api.provider, null))
+                && validAmount(amount) && unit.equals(currency(unit));
+    }
+
+    Payment withdraw(MinecraftServer server, UUID player, double amount, String currency) {
+        if (!matches(amount, currency)) return Payment.FAILED;
+        return api.withdraw(server, player, amount, currency);
+    }
+
+    boolean deposit(MinecraftServer server, UUID player, double amount, String currency) {
+        return credit(server, player, amount, currency) == Credit.PAID;
+    }
+
+    Credit credit(MinecraftServer server, UUID player, double amount, String currency) {
+        if (!canRefund() || !matches(amount, currency)) return Credit.UNAVAILABLE;
+        Object result = invoke(api.deposit, null, server, player, amount, currency);
+        Object status = result == null ? null : invoke(api.status, result);
+        if (status == api.ok) return Credit.PAID;
+        if (!(status instanceof Enum<?> code)) return Credit.UNCERTAIN;
+        // A provider can return FAILED after a successful credit if it could not refresh the account.
+        return switch (code.name()) {
+            case "UNAVAILABLE", "OFFLINE" -> Credit.UNAVAILABLE;
+            case "INVALID_AMOUNT", "CURRENCY_NOT_FOUND" -> Credit.INVALID;
+            case "STORAGE_ERROR" -> "builtin".equals(provider) ? Credit.UNAVAILABLE : Credit.UNCERTAIN;
+            default -> Credit.UNCERTAIN;
+        };
     }
 
     @Nullable
@@ -81,12 +115,12 @@ final class ExpansionEconomy {
     private static void report(Throwable error) {
         if (reported) return;
         reported = true;
-        LoggerFactory.getLogger(ExpansionEconomy.class).warn("Island expansion could not use Spark108-EconomyAPI", error);
+        LoggerFactory.getLogger(ExpansionEconomy.class).warn("SkyBlock could not use Spark108-EconomyAPI", error);
     }
 
     /** Resolve both the debit and its result contract before any account can be charged. */
     static final class Api {
-        private final Method available, provider, currency, validAmount, balance, withdraw, status, resultBalance;
+        private final Method available, provider, currency, validAmount, balance, withdraw, deposit, status, resultBalance;
         private final Object ok, insufficient;
 
         Api(Class<?> type) throws ReflectiveOperationException {
@@ -97,6 +131,14 @@ final class ExpansionEconomy {
             Class<?> result = type.getMethod("balance", MinecraftServer.class, UUID.class, String.class).getReturnType();
             balance = method(type, "balance", result, MinecraftServer.class, UUID.class, String.class);
             withdraw = method(type, "withdraw", result, MinecraftServer.class, UUID.class, double.class, String.class);
+            Method refund;
+            try {
+                refund = method(type, "deposit", result, MinecraftServer.class, UUID.class, double.class, String.class);
+            } catch (NoSuchMethodException absent) {
+                // Older providers remain usable for radius expansions, but never for paid creation.
+                refund = null;
+            }
+            deposit = refund;
             status = result.getMethod("status");
             resultBalance = result.getMethod("balance");
             Class<?> codes = status.getReturnType();

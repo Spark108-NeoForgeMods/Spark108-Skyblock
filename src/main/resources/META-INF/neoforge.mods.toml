@@ -28,6 +28,13 @@ ordering = "NONE"
 side = "BOTH"
 
 [[dependencies.spark108_skyblock]]
+modId = "spark108core"
+type = "required"
+versionRange = "[1.8.1,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.spark108_skyblock]]
 modId = "libx"
 type = "required"
 versionRange = "[1.21.1-6.0.9,)"

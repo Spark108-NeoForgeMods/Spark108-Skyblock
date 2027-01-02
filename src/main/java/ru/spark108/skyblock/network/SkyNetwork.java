@@ -5,6 +5,8 @@ import ru.spark108.skyblock.data.SkyMeta;
 import ru.spark108.skyblock.commands.teleport.IslandTeleports;
 import ru.spark108.skyblock.data.Team;
 import ru.spark108.skyblock.template.TemplateLoader;
+import ru.spark108.skyblock.template.TemplateCatalog;
+import ru.spark108.skyblock.template.TemplateOffer;
 import ru.spark108.skyblock.protection.IslandAccess;
 import ru.spark108.skyblock.gui.network.handler.*;
 import ru.spark108.skyblock.gui.permissions.PermissionBridge;
@@ -40,6 +42,7 @@ public class SkyNetwork extends NetworkX {
     public static final int BLOCK_ROWS = 6;
 
     private final Map<UUID, Long> lastGuiPermissions = new HashMap<>();
+    private final Map<UUID, TemplateCatalog> lastCatalogs = new HashMap<>();
 
     public SkyNetwork(ModX mod) {
         super(mod);
@@ -70,6 +73,7 @@ public class SkyNetwork extends NetworkX {
         this.register(new LeaveTeam());
         this.register(new RequestTemplateFromServer());
         this.register(new RequestOpenGui());
+        this.register(new WelcomeAction());
         this.register(new RequestIslandLimits());
         this.register(new RequestToJoinTeam());
         this.register(new TeleportToTeam());
@@ -79,6 +83,7 @@ public class SkyNetwork extends NetworkX {
 
         // Island menu: clientbound
         this.register(new OpenGui());
+        this.register(new OpenWelcome());
         this.register(new SendLoadingResult());
         this.register(new SendTemplateToClient());
         this.register(new SyncIslandLevel());
@@ -96,7 +101,7 @@ public class SkyNetwork extends NetworkX {
 
     @Override
     protected String getVersion() {
-        return "22";
+        return "24";
     }
 
     public void updateData(Level level, SkyblockSavedData data) {
@@ -169,16 +174,12 @@ public class SkyNetwork extends NetworkX {
         this.sendProfilesInBatches(null, gameProfiles);
     }
 
-    public void updateTemplateNames(Player player, List<String> names) {
-        if (player.level().isClientSide) {
-            return;
+    public void syncTemplates(ServerPlayer player) {
+        TemplateCatalog catalog = TemplateLoader.catalogFor(player);
+        if (!catalog.equals(this.lastCatalogs.get(player.getUUID()))) {
+            this.lastCatalogs.put(player.getUUID(), catalog);
+            PacketDistributor.sendToPlayer(player, new UpdateTemplateNamesHandler.Message(catalog));
         }
-
-        PacketDistributor.sendToPlayer((ServerPlayer) player, new UpdateTemplateNamesHandler.Message(names));
-    }
-
-    public void updateTemplateNames(List<String> names) {
-        PacketDistributor.sendToAllPlayers(new UpdateTemplateNamesHandler.Message(names));
     }
 
     private void sendProfilesInBatches(ServerPlayer player, Set<GameProfile> allGameProfiles) {
@@ -209,8 +210,9 @@ public class SkyNetwork extends NetworkX {
         }
     }
 
-    public void handleCreateTeam(String name, String shape, Optional<Integer> paletteIndex, boolean allowVisits, boolean allowJoinRequests) {
-        PacketDistributor.sendToServer(new CreateTeamScreenClick.Message(name, shape, paletteIndex, allowVisits, allowJoinRequests));
+    public void handleCreateTeam(String name, String shape, Optional<Integer> paletteIndex, boolean allowVisits,
+                                 boolean allowJoinRequests, TemplateOffer confirmed) {
+        PacketDistributor.sendToServer(new CreateTeamScreenClick.Message(name, shape, paletteIndex, allowVisits, allowJoinRequests, confirmed));
     }
 
     public void handleKickPlayers(String teamName, Set<UUID> players) {
@@ -254,7 +256,10 @@ public class SkyNetwork extends NetworkX {
     }
 
     public void sendTemplateToClient(IPayloadContext ctx, String name) {
-        PacketDistributor.sendToPlayer((ServerPlayer) ctx.player(), new SendTemplateToClient.Message(name, TemplateLoader.getConfiguredTemplate(name)));
+        var template = TemplateLoader.getConfiguredTemplate(name);
+        if (template != null) {
+            PacketDistributor.sendToPlayer((ServerPlayer) ctx.player(), new SendTemplateToClient.Message(name, template));
+        }
     }
 
     public void teleportToSpawn() {
@@ -331,6 +336,7 @@ public class SkyNetwork extends NetworkX {
 
     /** Server thread only. Reuse the menu packet so the HUD can work before the first menu visit. */
     public void syncPermissions(ServerPlayer player) {
+        this.syncTemplates(player);
         long mask = PermissionBridge.snapshot(player);
         Long previous = this.lastGuiPermissions.put(player.getUUID(), mask);
         if (previous == null || previous != mask) {
@@ -342,6 +348,7 @@ public class SkyNetwork extends NetworkX {
 
     public void forgetPermissions(ServerPlayer player) {
         this.lastGuiPermissions.remove(player.getUUID());
+        this.lastCatalogs.remove(player.getUUID());
     }
 
     public void openFor(ServerPlayer player) {

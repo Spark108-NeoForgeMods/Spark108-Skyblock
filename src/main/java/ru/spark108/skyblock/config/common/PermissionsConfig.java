@@ -1,14 +1,12 @@
 package ru.spark108.skyblock.config.common;
 
 import ru.spark108.skyblock.permissions.PermissionManager;
-import org.moddingx.libx.annotation.config.RegisterConfig;
 import org.moddingx.libx.config.Config;
 import org.moddingx.libx.config.validate.IntRange;
 import org.moddingx.libx.util.data.ResourceList;
 
 import java.util.List;
 
-@RegisterConfig("permissions")
 public class PermissionsConfig {
 
     @Config({"Force the check if the world is skyblock",

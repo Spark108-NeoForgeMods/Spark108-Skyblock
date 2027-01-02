@@ -60,26 +60,29 @@ public class RenameTeamCommand {
             }
         }
 
-        RenameResult result = processRenameRequest(source, team, newName, oldName == null);
+        ServerPlayer player = oldName == null ? source.getPlayerOrException() : null;
+        SkyblockManageTeamEvent.Rename event = SkyblockHooks.onRename(player, team, newName);
+        RenameResult result = processRenameRequest(source, event, oldName == null);
         if (result != RenameResult.ALLOWED) {
             source.sendFailure(result.getMessage());
             return false;
         }
 
-        if (newName.length() > Team.MAX_NAME_LENGTH) {
-            source.sendFailure(SkyComponents.ERROR_NAME_LENGTH.apply(newName));
+        String target = event.getNewName();
+        if (target.isBlank() || target.length() > Team.MAX_NAME_LENGTH) {
+            source.sendFailure(SkyComponents.ERROR_NAME_LENGTH.apply(target));
             return false;
         }
-
-        ServerPlayer player = oldName == null ? source.getPlayerOrException() : null;
-        SkyblockManageTeamEvent.Rename event = SkyblockHooks.onRename(player, team, newName);
-        data.renameTeam(team, event.getPlayer(), event.getNewName());
+        Team existing = data.getTeam(target);
+        if ("spawn".equalsIgnoreCase(target) || existing != null && existing != team) {
+            source.sendFailure(SkyComponents.ERROR_TEAM_ALREADY_EXIST.apply(target));
+            return false;
+        }
+        data.renameTeam(team, event.getPlayer(), target);
         return true;
     }
 
-    private static RenameResult processRenameRequest(CommandSourceStack source, Team team, String newName, boolean isPlayerRequest) {
-        SkyblockManageTeamEvent.Rename event = SkyblockHooks.onRename(isPlayerRequest ? source.getPlayer() : null, team, newName);
-
+    private static RenameResult processRenameRequest(CommandSourceStack source, SkyblockManageTeamEvent.Rename event, boolean isPlayerRequest) {
         return switch (event.getResult()) {
             case DENY -> RenameResult.DENIED;
             case DEFAULT -> {

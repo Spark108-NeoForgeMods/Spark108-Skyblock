@@ -12,14 +12,11 @@ import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
-import org.apache.commons.io.IOUtils;
 
 import javax.annotation.Nonnull;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.Set;
 
 public class TemplateUtil {
@@ -96,9 +93,7 @@ public class TemplateUtil {
                 String snbt = NbtUtils.structureToSnbt(template);
                 Files.writeString(path, snbt);
             } else {
-                OutputStream outputStream = Files.newOutputStream(path, StandardOpenOption.CREATE);
-                NbtIo.writeCompressed(template, outputStream);
-                outputStream.close();
+                NbtIo.writeCompressed(template, path);
             }
         } catch (IOException e) {
             throw new IllegalStateException("Failed to create template file", e);
@@ -111,7 +106,7 @@ public class TemplateUtil {
 
     public static CompoundTag readTemplate(Path path, boolean snbt) throws IOException, CommandSyntaxException {
         if (snbt) {
-            return NbtUtils.snbtToStructure(IOUtils.toString(Files.newBufferedReader(path)));
+            return NbtUtils.snbtToStructure(Files.readString(path));
         } else {
             return NbtIo.readCompressed(path, NbtAccounter.unlimitedHeap());
         }

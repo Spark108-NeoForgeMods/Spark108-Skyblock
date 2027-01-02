@@ -22,6 +22,7 @@ public class SkyMeta {
     private static final String LAST_HOME_TELEPORT = "last_home_teleport";
     private static final String LAST_SPAWN_TELEPORT = "last_spawn_teleport";
     private static final String LAST_VISIT_TELEPORT = "last_visit_teleport";
+    private static final String WELCOME_ACCEPTED = "welcome_accepted";
 
     private final Set<UUID> previousTeamIds = Sets.newHashSet();
     private final List<UUID> invites = Lists.newArrayList();
@@ -29,6 +30,7 @@ public class SkyMeta {
     private UUID owner;
     private UUID teamId = SkyblockSavedData.SPAWN_ID;
     private int questRadius;
+    private Boolean welcomeAccepted;
     private long lastHomeTeleport;
     private long lastSpawnTeleport;
     private long lastVisitTeleport;
@@ -53,6 +55,21 @@ public class SkyMeta {
     @Nonnull
     public UUID getOwner() {
         return this.owner;
+    }
+
+    /** A pre-existing player has no welcome flag. Only the initial decision uses the old spawn marker. */
+    public boolean needsWelcome(boolean alreadyJoined) {
+        if (this.welcomeAccepted == null) {
+            this.welcomeAccepted = alreadyJoined;
+            if (this.data != null) this.data.setDirtySilently();
+        }
+        return !this.welcomeAccepted;
+    }
+
+    public void acceptWelcome() {
+        if (Boolean.TRUE.equals(this.welcomeAccepted)) return;
+        this.welcomeAccepted = true;
+        if (this.data != null) this.data.setDirtySilently();
     }
 
     @Nonnull
@@ -154,6 +171,7 @@ public class SkyMeta {
         }
 
         this.questRadius = Math.clamp(nbt.getInt("quest_radius"), 0, IslandBounds.MAX_RADIUS - 1);
+        this.welcomeAccepted = nbt.contains(WELCOME_ACCEPTED, Tag.TAG_BYTE) ? nbt.getBoolean(WELCOME_ACCEPTED) : null;
         this.lastHomeTeleport = nbt.getLong(LAST_HOME_TELEPORT);
         this.lastSpawnTeleport = nbt.getLong(LAST_SPAWN_TELEPORT);
         this.lastVisitTeleport = nbt.getLong(LAST_VISIT_TELEPORT);
@@ -180,6 +198,7 @@ public class SkyMeta {
         nbt.put(PREVIOUS_TEAM_IDS, prevTeamIds);
         nbt.put(INVITATIONS, invitationTeams);
         if (this.questRadius > 0) nbt.putInt("quest_radius", this.questRadius);
+        if (this.welcomeAccepted != null) nbt.putBoolean(WELCOME_ACCEPTED, this.welcomeAccepted);
         nbt.putLong(LAST_HOME_TELEPORT, this.lastHomeTeleport);
         nbt.putLong(LAST_SPAWN_TELEPORT, this.lastSpawnTeleport);
         nbt.putLong(LAST_VISIT_TELEPORT, this.lastVisitTeleport);

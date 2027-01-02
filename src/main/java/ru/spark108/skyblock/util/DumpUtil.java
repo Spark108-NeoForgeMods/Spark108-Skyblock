@@ -113,7 +113,22 @@ public class DumpUtil {
 
             JsonArray filesArray = new JsonArray();
             if (includeConfigs) {
-                DumpUtil.addDirToZip(filesArray, SkyPaths.MOD_CONFIG, zipStream, Paths.get("config"), false);
+                // Include only active settings. Never archive the first-player roster or old import sources.
+                for (ResourceLocation id : ConfigManager.configs()) {
+                    if (isSkyBlockConfig(id)) {
+                        Path active = ConfigImpl.getConfig(id).path;
+                        if (Files.isRegularFile(active)) {
+                            DumpUtil.addFileToZip(filesArray, zipStream, active,
+                                    Paths.get("config", id.getNamespace(), id.getPath() + ".json5"));
+                        }
+                    }
+                }
+                for (String fileName : List.of("config.json5", "starter_inventory.json5")) {
+                    Path active = SkyPaths.CORE_CONFIG.resolve(fileName);
+                    if (Files.isRegularFile(active)) {
+                        DumpUtil.addFileToZip(filesArray, zipStream, active, Paths.get("config", "spark108", "skyblock", fileName));
+                    }
+                }
 
                 Map<ResourceLocation, String> diffs = DumpUtil.configDiffs();
                 for (Map.Entry<ResourceLocation, String> entry : diffs.entrySet()) {
@@ -260,10 +275,15 @@ public class DumpUtil {
         }
     }
 
+    private static boolean isSkyBlockConfig(ResourceLocation id) {
+        return id.getNamespace().equals(SkyBlock.getInstance().modid)
+                || id.getNamespace().equals("spark108") && id.getPath().startsWith("skyblock/");
+    }
+
     private static Map<ResourceLocation, String> configDiffs() {
         Map<ResourceLocation, String> configDiffs = new HashMap<>();
         for (ResourceLocation id : ConfigManager.configs()) {
-            if (!id.getNamespace().equals(SkyBlock.getInstance().modid)) {
+            if (!isSkyBlockConfig(id)) {
                 continue;
             }
 

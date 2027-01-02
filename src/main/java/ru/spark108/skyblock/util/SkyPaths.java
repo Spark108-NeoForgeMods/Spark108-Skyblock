@@ -1,9 +1,8 @@
 package ru.spark108.skyblock.util;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
 import ru.spark108.skyblock.SkyBlock;
 import ru.spark108.skyblock.config.StartingInventory;
+import ru.spark108.skyblock.config.common.TemplatesConfig;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -23,7 +22,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
@@ -32,12 +30,13 @@ public class SkyPaths {
 
     // paths
     public static final Path MOD_CONFIG = FMLPaths.CONFIGDIR.get().resolve(SkyBlock.MOD_ID);
+    public static final Path CORE_CONFIG = FMLPaths.CONFIGDIR.get().resolve("spark108").resolve("skyblock");
     public static final Path SKYBLOCK_UTILS = FMLPaths.GAMEDIR.get().resolve(SkyBlock.MOD_ID);
     public static final Path MOD_EXPORTS = SKYBLOCK_UTILS.resolve("exports");
     public static final Path CONVERT_INPUT = SKYBLOCK_UTILS.resolve("convert_input");
     public static final Path CONVERT_OUTPUT = SKYBLOCK_UTILS.resolve("convert_output");
     public static final Path DUMPS = SKYBLOCK_UTILS.resolve("dumps");
-    public static final Path TEMPLATES_DIR = MOD_CONFIG.resolve("templates");
+    public static final Path TEMPLATES_DIR = CORE_CONFIG.resolve("templates");
     public static final Path ISLANDS_DIR = TEMPLATES_DIR.resolve("islands");
     public static final Path SPREADS_DIR = TEMPLATES_DIR.resolve("spreads");
     public static final Path PORTALS_DIR = TEMPLATES_DIR.resolve("portals");
@@ -45,7 +44,6 @@ public class SkyPaths {
     public static final Path DATA_DIR = MOD_CONFIG.resolve("data");
 
     // files
-    public static final Path ITEMS_FILE = MOD_CONFIG.resolve("starter_inventory.json5");
     public static final Path SCHEMATIC_FILE = ISLANDS_DIR.resolve("default.nbt");
     private static final Path FEATURES_FILE = DATA_DIR.resolve("features.txt");
     private static final Path STRUCTURES_FILE = DATA_DIR.resolve("structures.txt");
@@ -56,9 +54,20 @@ public class SkyPaths {
 
     public static final Predicate<File> NBT_OR_SNBT = file -> file.isFile() && (file.getName().endsWith(".nbt") || file.getName().endsWith(".snbt"));
 
+    public static void initialize() {
+        createDirectories();
+        // Import before LibX loads the template list and SkyBlock supplies its default island.
+        try {
+            TemplateMigration.importOnce(MOD_CONFIG.resolve("templates"), TEMPLATES_DIR);
+        } catch (IOException e) {
+            throw new IllegalStateException("Cannot import SkyBlock templates into " + TEMPLATES_DIR, e);
+        }
+    }
+
     public static void createDirectories() {
         try {
             Files.createDirectories(MOD_CONFIG);
+            Files.createDirectories(CORE_CONFIG);
             Files.createDirectories(SKYBLOCK_UTILS);
             Files.createDirectories(MOD_EXPORTS);
             Files.createDirectories(CONVERT_INPUT);
@@ -81,7 +90,6 @@ public class SkyPaths {
 
             copyTemplateFile();
             writePortalsInformation();
-            generateStarterItemsFile();
             if (server != null) {
                 generateFeatureInformation(server);
                 generateStructureInformation(server);
@@ -96,13 +104,15 @@ public class SkyPaths {
     }
 
     public static void copyTemplateFile() throws IOException {
-        //noinspection ConstantConditions
-        if (Arrays.stream(ISLANDS_DIR.toFile().listFiles()).anyMatch(NBT_OR_SNBT)) {
+        if (Files.exists(SCHEMATIC_FILE) || Stream.concat(TemplatesConfig.templateList.stream(), TemplatesConfig.mainSpawnIsland.stream())
+                .noneMatch(info -> ISLANDS_DIR.resolve(info.file()).normalize().equals(SCHEMATIC_FILE))) {
             return;
         }
 
-        //noinspection ConstantConditions
-        Files.copy(SkyBlock.class.getResourceAsStream("/spark108_skyblock-template.nbt"), SCHEMATIC_FILE);
+        try (var template = SkyBlock.class.getResourceAsStream("/spark108_skyblock-template.nbt")) {
+            if (template == null) throw new IOException("Missing default SkyBlock template");
+            Files.copy(template, SCHEMATIC_FILE);
+        }
     }
 
     public static void writePortalsInformation() throws IOException {
@@ -118,21 +128,6 @@ public class SkyPaths {
         }
 
         Files.writeString(PORTALS_INFORMATION_FILE, fileContent);
-    }
-
-    private static void generateStarterItemsFile() throws IOException {
-        if (Files.isRegularFile(ITEMS_FILE)) {
-            return;
-        }
-
-        JsonObject object = new JsonObject();
-        JsonArray items = new JsonArray();
-        object.add("items", items);
-
-        BufferedWriter w = Files.newBufferedWriter(ITEMS_FILE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.CREATE);
-        w.write("// [Spark108] SkyBlock — starting inventory\n");
-        w.write(SkyBlock.PRETTY_GSON.toJson(object));
-        w.close();
     }
 
     public static void generateFeatureInformation(MinecraftServer server) throws IOException {

@@ -7,20 +7,14 @@ import com.google.gson.JsonObject;
 import com.mojang.serialization.JsonOps;
 import ru.spark108.skyblock.SkyBlock;
 import ru.spark108.skyblock.compat.CuriosCompat;
-import ru.spark108.skyblock.util.SkyPaths;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.fml.ModList;
-import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.IOException;
-import java.io.InputStreamReader;
 import java.util.*;
 
 public class StartingInventory {
@@ -30,52 +24,42 @@ public class StartingInventory {
     private StartingInventory() {}
 
     public static void loadStarterItems(RegistryAccess registryAccess) {
-        StartingInventory.STARTER_ITEMS.clear();
-
-        File startInventoryConfig = new File(SkyPaths.ITEMS_FILE.toUri());
+        var config = SkyBlockConfigs.starterInventory();
+        List<Pair<EquipmentSlot, ItemStack>> loaded = new ArrayList<>();
         RegistryOps<JsonElement> registryOps = registryAccess.createSerializationContext(JsonOps.INSTANCE);
+        JsonArray items = config.get("items").getAsJsonArray();
+        Set<EquipmentSlot> usedTypes = new HashSet<>();
+        int slotsUsedInMainInventory = 0;
+        for (JsonElement element : items) {
+            JsonObject mainObject = element.getAsJsonObject();
+            Optional<com.mojang.datafixers.util.Pair<ItemStack, JsonElement>> item = ItemStack.CODEC.decode(registryOps, mainObject.get("Item"))
+                    .resultOrPartial(SkyBlock.getLogger()::error);
 
-        try {
-            String s = IOUtils.toString(new InputStreamReader(new FileInputStream(startInventoryConfig)));
-            JsonObject json = GsonHelper.parse(s, true);
+            if (item.isEmpty()) {
+                throw new IllegalStateException("Unable to read starting item: " + mainObject.get("Item"));
+            }
 
-            if (json.has("items")) {
-                JsonArray items = json.getAsJsonArray("items");
-                Set<EquipmentSlot> usedTypes = new HashSet<>();
-                int slotsUsedInMainInventory = 0;
-                for (JsonElement element : items) {
-                    JsonObject mainObject = element.getAsJsonObject();
-                    Optional<com.mojang.datafixers.util.Pair<ItemStack, JsonElement>> item = ItemStack.CODEC.decode(registryOps, mainObject.get("Item"))
-                            .resultOrPartial(SkyBlock.getLogger()::error);
-
-                    if (item.isEmpty()) {
-                        throw new IllegalStateException("Unable to read starting item: " + mainObject.get("Item"));
-                    }
-
-                    EquipmentSlot slot = mainObject.has("Slot") ? EquipmentSlot.byName(GsonHelper.getAsString(mainObject, "Slot")) : EquipmentSlot.MAINHAND;
-                    if (slot == EquipmentSlot.MAINHAND) {
-                        if (slotsUsedInMainInventory >= 36) {
-                            throw new IllegalStateException("Too many starting items in main inventory. Not more than 36 are allowed.");
-                        } else {
-                            slotsUsedInMainInventory += 1;
-                        }
-                    } else {
-                        if (usedTypes.contains(slot)) {
-                            throw new IllegalStateException("Slot type that is not 'mainhand' was used multiple times for starting inventory.");
-                        } else {
-                            usedTypes.add(slot);
-                        }
-                    }
-                    StartingInventory.STARTER_ITEMS.add(Pair.of(slot, item.get().getFirst()));
+            EquipmentSlot slot = mainObject.has("Slot") ? EquipmentSlot.byName(GsonHelper.getAsString(mainObject, "Slot")) : EquipmentSlot.MAINHAND;
+            if (slot == EquipmentSlot.MAINHAND) {
+                if (slotsUsedInMainInventory >= 36) {
+                    throw new IllegalStateException("Too many starting items in main inventory. Not more than 36 are allowed.");
+                } else {
+                    slotsUsedInMainInventory += 1;
+                }
+            } else {
+                if (usedTypes.contains(slot)) {
+                    throw new IllegalStateException("Slot type that is not 'mainhand' was used multiple times for starting inventory.");
+                } else {
+                    usedTypes.add(slot);
                 }
             }
-
-            if (ModList.get().isLoaded(CuriosCompat.MODID) && json.has("curios_items")) {
-                CuriosCompat.loadStarterInventory(json.getAsJsonArray("curios_items"), registryAccess);
-            }
-        } catch (IOException e) {
-            throw new IllegalStateException("Unable to read starting inventory", e);
+            loaded.add(Pair.of(slot, item.get().getFirst()));
         }
+        if (ModList.get().isLoaded(CuriosCompat.MODID)) {
+            CuriosCompat.loadStarterInventory(config.get("curios_items").getAsJsonArray(), registryAccess);
+        }
+        STARTER_ITEMS.clear();
+        STARTER_ITEMS.addAll(loaded);
     }
 
     public static List<Pair<EquipmentSlot, ItemStack>> getStarterItems() {

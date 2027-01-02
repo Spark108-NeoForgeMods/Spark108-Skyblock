@@ -6,6 +6,7 @@ import ru.spark108.skyblock.permissions.PermissionManager;
 import ru.spark108.skyblock.protection.IslandAccess;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
+import net.neoforged.neoforge.common.util.FakePlayer;
 
 import java.util.EnumMap;
 import java.util.Map;
@@ -58,9 +59,17 @@ public final class PermissionBridge {
     public static boolean has(ServerPlayer player, Node node) {
         if (!SkyBlockAPI.teamManagementEnabled()) return false;
         if (IslandAccess.administrator(player)) return true;
-        return IslandAccess.has(player, node.key, node == Node.EDIT_SPAWNS)
+        return granted(player, node)
                 || node == Node.OPEN && isModerator(player)
                 || node == Node.TELEPORT_VISIT && IslandAccess.has(player, Node.TELEPORT_VISIT.moderation);
+    }
+
+    private static boolean granted(ServerPlayer player, Node node) {
+        if ((node == Node.OPEN || node == Node.CREATE) && !IslandAccess.luckPermsLoaded()) {
+            return !(player instanceof FakePlayer) && (node == Node.OPEN ||
+                    PermissionManager.INSTANCE.hasPermission(player, PermissionManager.Permission.TEAM_CREATE));
+        }
+        return IslandAccess.has(player, node.key, node == Node.EDIT_SPAWNS);
     }
 
     private static boolean isModerator(Player player) {
@@ -126,7 +135,7 @@ public final class PermissionBridge {
         long mask = 0;
         for (Node node : Node.values()) {
             if (admin || (node == Node.ISLAND_BYPASS ? IslandAccess.bypass(player)
-                    : IslandAccess.has(player, node.key, node == Node.EDIT_SPAWNS))) mask |= node.mask();
+                    : granted(player, node))) mask |= node.mask();
             if (!admin && node.moderation != null && IslandAccess.has(player, node.moderation)) {
                 mask |= node.moderatorMask() | Node.OPEN.mask();
             }

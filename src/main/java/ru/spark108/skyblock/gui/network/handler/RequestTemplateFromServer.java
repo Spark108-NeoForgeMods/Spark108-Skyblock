@@ -24,7 +24,8 @@ public class RequestTemplateFromServer extends PacketHandler<RequestTemplateFrom
 
     @Override
     public void handle(Message msg, IPayloadContext ctx) {
-        if (PermissionBridge.has((ServerPlayer) ctx.player(), PermissionBridge.Node.CREATE)) {
+        if (PermissionBridge.has((ServerPlayer) ctx.player(), PermissionBridge.Node.OPEN)
+                && PermissionBridge.has((ServerPlayer) ctx.player(), PermissionBridge.Node.CREATE)) {
             SkyBlock.getNetwork().sendTemplateToClient(ctx, msg.name());
         }
     }
