@@ -169,6 +169,7 @@ public final class IslandBorders {
         SENT.clear();
         RETRY.clear();
         IslandAccess.clear();
+        SpawnProtection.clear();
         if (ModList.get().isLoaded("luckperms")) IslandLuckPerms.clear();
     }
 }

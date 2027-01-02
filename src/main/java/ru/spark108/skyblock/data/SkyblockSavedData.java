@@ -7,6 +7,7 @@ import ru.spark108.skyblock.client.GameProfileCache;
 import ru.spark108.skyblock.compat.CadmusCompat;
 import ru.spark108.skyblock.compat.infiniverse.InfiniverseCompat;
 import ru.spark108.skyblock.limits.IslandCounts;
+import ru.spark108.skyblock.protection.SpawnProtection;
 import ru.spark108.skyblock.config.common.InventoryConfig;
 import ru.spark108.skyblock.config.common.SpawnConfig;
 import ru.spark108.skyblock.config.common.TemplatesConfig;
@@ -177,9 +178,10 @@ public abstract class SkyblockSavedData extends SavedData {
         Team team = this.placeTeam("Spawn", template, new Team(this, this.nextSpawnPos(template), SPAWN_ID), null);
         //noinspection ConstantConditions
         team.addPlayer(Util.NIL_UUID);
+        SpawnProtection.bind(this, team);
 
         if (ModList.get().isLoaded(CadmusCompat.MODID)) {
-            CadmusCompat.protectSpawn(level, team);
+            CadmusCompat.protectSpawn(team, false);
         }
 
         this.setDirty();

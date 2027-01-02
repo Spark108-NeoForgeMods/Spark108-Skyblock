@@ -1,49 +1,12 @@
 package ru.spark108.skyblock.config.common;
 
-import ru.spark108.skyblock.SpawnProtectionEvents;
 import ru.spark108.skyblock.config.SpawnSettings;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
 import org.moddingx.libx.config.Config;
 import org.moddingx.libx.config.validate.IntRange;
-import org.moddingx.libx.util.data.ResourceList;
-
-import java.util.List;
 
 public class SpawnConfig {
-
-    @Config("The entities which you can interact with within the spawn protection")
-    public static ResourceList interactionEntitiesInSpawnProtection = new ResourceList(true, builder -> {
-        builder.simple(ResourceLocation.fromNamespaceAndPath("corpse", "corpse"));
-    });
-
-    @Config("The blocks which you can interact with within the spawn protection")
-    public static ResourceList interactionBlocksInSpawnProtection = new ResourceList(true, builder -> {
-        builder.simple(ResourceLocation.fromNamespaceAndPath("gravestone", "gravestone"));
-        builder.simple(ResourceLocation.fromNamespaceAndPath("tombstone", "grave_simple"));
-    });
-
-    @Config("The items which you can interact with within the spawn protection")
-    public static ResourceList interactionItemsInSpawnProtection = new ResourceList(true, builder -> {
-        builder.simple(ResourceLocation.fromNamespaceAndPath("tombstone", "grave_key"));
-    });
-
-    @Config("The radius of chunks where to apply spawn protection. In this area, only op players can avoid this.")
-    public static int spawnProtectionRadius = 0;
-
-    @Config({"A list of event types which will be prevented:",
-            "   interact_entities = Interacting with entities, e.g. riding a pig",
-            "   interact_blocks   = Interacting with blocks, e.g. activating buttons, placing, or destroying blocks",
-            "   mob_griefing      = Mobs destroying the world",
-            "   explosions        = TNT, creeper, or other explosions",
-            "   crop_grow         = Crops increasing their growth status",
-            "   apply_bonemeal    = Prevents crops being grown using the bonemeal effect some twerking mods use",
-            "   mobs_spawn        = Mobs spawning",
-            "   mobs_spawn_egg    = Mobs being summoned using a spawn egg",
-            "   damage            = Attacking others, or getting attacked",
-            "   healing           = Getting healed and saturated on spawn"})
-    public static List<SpawnProtectionEvents.Type> spawnProtectionEvents = List.of(SpawnProtectionEvents.Type.values());
 
     @Config("The radius to find a valid spawn if no given spawn is valid")
     @IntRange(min = 0)

@@ -133,13 +133,6 @@ public class WorldUtil {
         return false;
     }
 
-    // Check for spawn level is using Infiniverse
-    public static boolean isSpawnDimension(Level level) {
-        ResourceKey<Level> dimension = level.dimension();
-
-        return dimension == SpawnConfig.spawnDimension || dimension == Team.SPAWN_LEVEL_KEY;
-    }
-
     // The dimension a team dimension is a copy of, every other dimension is its own original.
     public static ResourceKey<Level> resolveOriginalDimension(ResourceKey<Level> dimension) {
         ResourceLocation location = dimension.location();

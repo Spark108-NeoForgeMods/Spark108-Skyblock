@@ -18,6 +18,7 @@ import ru.spark108.skyblock.commands.teleport.SpawnCommand;
 import ru.spark108.skyblock.commands.teleport.VisitCommand;
 import ru.spark108.skyblock.compat.CadmusCompat;
 import ru.spark108.skyblock.compat.infiniverse.InfiniverseCompat;
+import ru.spark108.skyblock.protection.SpawnProtection;
 import ru.spark108.skyblock.config.common.*;
 import ru.spark108.skyblock.data.SkyblockSavedData;
 import ru.spark108.skyblock.data.Team;
@@ -65,7 +66,6 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.moddingx.libx.event.ConfigLoadedEvent;
 
 import java.util.NoSuchElementException;
-import java.util.Optional;
 import java.util.Set;
 
 @EventBusSubscriber(modid = SkyBlock.MOD_ID)
@@ -129,11 +129,14 @@ public class EventListener {
 
     @SubscribeEvent
     public static void onEntityJoinLevel(EntityJoinLevelEvent event) {
-        if (event.getEntity() instanceof LightningBolt lightning && WorldUtil.isSkyblock(event.getLevel())) {
-            ServerLevel level = (ServerLevel) event.getLevel();
-            BlockPos pos = new BlockPos((int) lightning.position().x, level.getSeaLevel(), (int) lightning.position().z);
-            Optional<BlockPos> rodPos = level.findLightningRod(pos);
-            rodPos.ifPresent(blockPos -> lightning.moveTo(Vec3.atBottomCenterOf(blockPos)));
+        if (event.getEntity() instanceof LightningBolt lightning && event.getLevel() instanceof ServerLevel level) {
+            if (WorldUtil.isSkyblock(level)) {
+                BlockPos pos = BlockPos.containing(lightning.getX(), level.getSeaLevel(), lightning.getZ());
+                level.findLightningRod(pos).ifPresent(rod -> lightning.moveTo(Vec3.atBottomCenterOf(rod)));
+            }
+            if (SpawnProtectionConfig.blockFire && SpawnProtection.active(level, lightning.blockPosition())) {
+                event.setCanceled(true);
+            }
         }
     }
 
@@ -345,6 +348,7 @@ public class EventListener {
             if (SkyBlockAPI.isSpawnTeleportEnabled()) {
                 data.getSpawn();
             }
+            data.getSpawnOption().ifPresent(spawn -> SpawnProtection.bind(data, spawn));
         }
     }
 

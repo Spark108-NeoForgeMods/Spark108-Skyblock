@@ -25,7 +25,11 @@ import java.io.UncheckedIOException;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /** Core and LibX share one file per section. LibX supplies the existing typed fields and network codecs. */
@@ -63,6 +67,10 @@ public final class SkyBlockConfigs {
         register("island_levels", "Уровень острова и стоимость блоков", IslandLevelConfig.class);
         register("permissions", "Права и телепортация", PermissionsConfig.class);
         register("protection", "Защита острова", ProtectionConfig.class);
+        Path spawn = SkyPaths.CORE_CONFIG.resolve("spawn.json5");
+        importLegacy(SkyPaths.MOD_CONFIG.resolve("spawn.json5"), spawn);
+        importSpawnProtection(spawn, SkyPaths.CORE_CONFIG.resolve("spawn_protection.json5"));
+        register("spawn_protection", "Защита спауна", SpawnProtectionConfig.class);
         register("spawn", "Точки появления", SpawnConfig.class);
         register("structures", "Генерация структур", StructuresConfig.class);
         register("templates", "Шаблоны и цены островов", TemplatesConfig.class);
@@ -108,6 +116,42 @@ public final class SkyBlockConfigs {
             } catch (IOException failure) {
                 throw new UncheckedIOException("Cannot import SkyBlock configuration " + source, failure);
             }
+        }
+    }
+
+    // Take the old settings once, before the point and height settings are registered separately.
+    static void importSpawnProtection(Path spawn, Path target) {
+        if (Files.exists(target) || !Files.isRegularFile(spawn)) return;
+        try {
+            JsonObject old = ru.spark108.core.ConfigManager.parseJson5(Files.readString(spawn));
+            JsonObject settings = new JsonObject();
+            for (String kind : List.of("Blocks", "Items", "Entities")) {
+                JsonElement list = old.get("interaction" + kind + "InSpawnProtection");
+                if (list != null && list.isJsonObject()) settings.add("allowed" + kind, list);
+            }
+            JsonElement radius = old.get("spawnProtectionRadius");
+            if (radius != null && radius.isJsonPrimitive() && radius.getAsJsonPrimitive().isNumber()) {
+                settings.addProperty("sharedRadiusInChunks", Math.max(0, radius.getAsInt()));
+                // A zero radius meant the legacy rules were dormant. It must not turn off the dedicated hub.
+                if (radius.getAsInt() > 0 && old.get("spawnProtectionEvents") instanceof JsonArray events) {
+                    var enabled = new HashSet<String>();
+                    events.forEach(event -> enabled.add(event.getAsString().toLowerCase(Locale.ROOT)));
+                    settings.addProperty("blockBlockUse", enabled.contains("interact_blocks"));
+                    settings.addProperty("blockBreaking", enabled.contains("interact_blocks"));
+                    settings.addProperty("blockPlacement", enabled.contains("interact_blocks"));
+                    settings.addProperty("blockEntityUse", enabled.contains("interact_entities"));
+                    settings.addProperty("blockMobGriefing", enabled.contains("mob_griefing"));
+                    settings.addProperty("blockExplosions", enabled.contains("explosions"));
+                    settings.addProperty("blockCropGrowth", enabled.contains("crop_grow"));
+                    settings.addProperty("blockBonemeal", enabled.contains("apply_bonemeal"));
+                    settings.addProperty("blockNaturalSpawns", enabled.contains("mobs_spawn"));
+                    settings.addProperty("blockDamage", enabled.contains("damage"));
+                    settings.addProperty("restoreHealth", enabled.contains("healing"));
+                }
+            }
+            if (!settings.isEmpty()) Files.writeString(target, settings.toString(), StandardOpenOption.CREATE_NEW);
+        } catch (IOException failure) {
+            throw new UncheckedIOException("Cannot migrate spawn protection from " + spawn, failure);
         }
     }
 

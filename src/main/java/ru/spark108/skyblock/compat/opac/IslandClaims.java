@@ -10,6 +10,7 @@ import net.minecraft.world.level.ChunkPos;
 import ru.spark108.skyblock.data.Team;
 import ru.spark108.skyblock.protection.IslandAccess;
 import ru.spark108.skyblock.protection.IslandBounds;
+import ru.spark108.skyblock.protection.SpawnProtection;
 import xaero.pac.common.claims.action.api.ClaimingAction;
 import xaero.pac.common.claims.api.SpecialClaimOwners;
 import xaero.pac.common.claims.player.api.IPlayerClaimPosListAPI;
@@ -30,6 +31,7 @@ import java.util.UUID;
 public final class IslandClaims implements IClaimActionListenerAPI {
     private static final String BYPASS = "ru.spark108.skyblock.claims.bypass";
     public static final Component DENIED = Component.literal("На острове разрешены только административные приваты сервера.");
+    private static final Component SPAWN_DENIED = Component.literal("На спауне запрещены личные приваты и загрузка чанков.");
 
     static void register(MinecraftServer server) {
         OpenPACServerAPI.get(server).getServerClaimsManager().getActionListenerManager().register(new IslandClaims());
@@ -76,9 +78,11 @@ public final class IslandClaims implements IClaimActionListenerAPI {
     @Nullable
     public static Component checkClaim(MinecraftServer server, UUID owner, ResourceLocation dimension, int x, int z,
             ClaimingAction action) {
-        if (!IslandAccess.isIsland(dimension) || action == ClaimingAction.UNCLAIM || action == ClaimingAction.UNFORCELOAD) {
-            return null;
+        if (action == ClaimingAction.UNCLAIM || action == ClaimingAction.UNFORCELOAD) return null;
+        if (SpawnProtection.claimRestricted(server, dimension, x, z)) {
+            return SpecialClaimOwners.SERVER.equals(owner) ? null : SPAWN_DENIED;
         }
+        if (!IslandAccess.isIsland(dimension)) return null;
         // Large selections are processed over several ticks. The team may have been deleted in the meantime.
         Team team = IslandAccess.team(server, dimension);
         if (team == null || !SpecialClaimOwners.SERVER.equals(owner)) {

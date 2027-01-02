@@ -15,13 +15,17 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import ru.spark108.skyblock.compat.opac.OpacCompat;
+import ru.spark108.skyblock.config.common.SpawnProtectionConfig;
 import ru.spark108.skyblock.protection.IslandAccess;
+import ru.spark108.skyblock.protection.SpawnProtection;
 
 @Mixin(BucketItem.class)
 abstract class IslandBucketMixin {
     @Unique
     private static boolean spark108$allowed(Level world, Player player, BlockPos pos) {
         if (!(world instanceof ServerLevel level)) return true;
+        if (SpawnProtectionConfig.blockFluids && SpawnProtection.active(level, pos)
+                && !SpawnProtection.bypass(player)) return false;
         var team = IslandAccess.team(level);
         return team == null || IslandAccess.bounds(team).contains(pos)
                 && (player == null || IslandAccess.permitted(team, player, "buckets"))
