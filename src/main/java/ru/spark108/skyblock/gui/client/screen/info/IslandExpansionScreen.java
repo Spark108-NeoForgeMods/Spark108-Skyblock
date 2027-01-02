@@ -149,7 +149,8 @@ public final class IslandExpansionScreen extends IslandPagedScreen {
         int left = this.x(10);
         int width = this.xSize - 20;
         if (this.loading || this.data == null || this.data.offers().isEmpty()) {
-            var message = this.loading || this.data == null ? label(this.paying ? "paying" : "loading") : status(this.data.status());
+            var message = this.loading || this.data == null ? label(this.paying ? "paying" : "loading")
+                    : this.data.status() == Status.LIMIT ? label("at_limit", this.data.radius()) : status(this.data.status());
             int mid = this.y(this.ySize / 2);
             Ui.icon(g, "home", this.x(this.xSize / 2 - 18), mid - 32, 36);
             Ui.center(g, message.getString(), left, mid + 12, width, this.loading ? colors.muted() : colors.text());
@@ -174,9 +175,11 @@ public final class IslandExpansionScreen extends IslandPagedScreen {
             boolean hovered = mouseX >= left && mouseX < left + body && mouseY >= top && mouseY < top + step - 3;
             Ui.row(g, left, top, body, step - 3, hovered);
             int next = page.radius() + offer.radius();
-            Ui.text(g, label("plus", offer.radius()).getString(), left + 7, center - 10, split - 10, colors.accent());
-            String size = offer.status() == Status.LIMIT ? "—" : next * 2 + " × " + next * 2;
-            Ui.text(g, size, left + 7, center + 2, split - 10, colors.muted());
+            boolean overLimit = offer.status() == Status.LIMIT;
+            Ui.text(g, label("plus", offer.radius()).getString(), left + 7, center - 10, split - 10,
+                    overLimit ? colors.muted() : colors.accent());
+            String size = overLimit ? label("over_limit").getString() : next * 2 + " × " + next * 2;
+            Ui.text(g, size, left + 7, center + 2, split - 10, overLimit ? colors.danger() : colors.muted());
             Ui.right(g, this.money(offer.price(), offer), left + split, center - 10, body - split - 7, colors.text());
             String note = Double.isFinite(offer.balance()) ? label("balance", amount(offer.balance(),
                     this.minecraft.getLanguageManager().getSelected())).getString() : status(offer.status()).getString();
@@ -193,9 +196,11 @@ public final class IslandExpansionScreen extends IslandPagedScreen {
         if (offset < 0 || offset % step >= step - 3 || offset / step >= this.data.offers().size()) return;
         var row = this.data.offers().get(offset / step);
         var lines = new ArrayList<Component>();
-        lines.add(label("change", this.data.radius(), this.data.radius() + row.radius()));
-        lines.add(label("debit", this.money(row.price(), row)));
-        if (Double.isFinite(row.balance())) lines.add(label("balance", this.money(row.balance(), row)));
+        if (row.status() != Status.LIMIT) {
+            lines.add(label("change", this.data.radius(), this.data.radius() + row.radius()));
+            lines.add(label("debit", this.money(row.price(), row)));
+            if (Double.isFinite(row.balance())) lines.add(label("balance", this.money(row.balance(), row)));
+        }
         if (row.status() != Status.READY) lines.add(status(row.status()).copy().withStyle(ChatFormatting.RED));
         g.renderComponentTooltip(this.font, lines, x, y);
     }

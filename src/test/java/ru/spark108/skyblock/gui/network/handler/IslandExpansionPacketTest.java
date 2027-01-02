@@ -33,7 +33,7 @@ class IslandExpansionPacketTest {
                 new Offer(20, 150, "unknown", Double.NaN, Status.CURRENCY));
         for (Page page : List.of(new Page(island, 0, 5, 205, 5, token, Status.BOUGHT, offers),
                 new Page(island, 1, 5, 125, 5, token, Status.STALE, offers.subList(1, 2)),
-                new Page(island, 0, 0, -1, 5, token, Status.UNLIMITED, List.of()))) {
+                new Page(island, 0, 0, 1000, 5, token, Status.LIMIT, List.of()))) {
             roundTrip(SyncIslandExpansion.Message.CODEC, new SyncIslandExpansion.Message(page));
         }
     }

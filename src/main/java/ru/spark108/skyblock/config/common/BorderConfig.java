@@ -23,6 +23,14 @@ public class BorderConfig {
     @IntRange(min = 1, max = 29999984)
     public static int defaultRadius = 128;
 
+    @Config("Предельный радиус островов и остальных миров в блоках, кроме спауна. Учитывает все бонусы.")
+    @IntRange(min = 1, max = 29999984)
+    public static int maxRadius = 1000;
+
+    @Config("Радиус границы спауна в блоках. Устанавливается независимо от максимального радиуса островов.")
+    @IntRange(min = 1, max = 29999984)
+    public static int spawnRadius = 1000;
+
     @Config("HARD_BORDER shows a wall and restricts movement, SOFT_BORDER returns players, BUILD_ONLY restricts changes.")
     public static Mode borderMode = Mode.HARD_BORDER;
 

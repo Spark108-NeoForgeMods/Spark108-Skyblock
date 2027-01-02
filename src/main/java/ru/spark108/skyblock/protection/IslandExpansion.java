@@ -10,6 +10,7 @@ import ru.spark108.skyblock.gui.permissions.PermissionBridge;
 
 import javax.annotation.Nullable;
 import java.util.*;
+import java.util.function.Supplier;
 
 /** One live, single-use shop page per player. Only the server chooses prices, currency and radius. */
 public final class IslandExpansion {
@@ -101,7 +102,7 @@ public final class IslandExpansion {
         IslandAccess.refresh(player.server, team);
         IslandPolicy policy = team.policy();
         if (policy.adminRadius() != 0) return unavailable(id, policy, Status.FIXED);
-        if (policy.radius() == IslandBounds.UNLIMITED) return unavailable(id, policy, Status.UNLIMITED);
+        if (policy.radius() >= policy.maxRadius()) return unavailable(id, policy, Status.LIMIT);
         var prices = catalogue(BorderConfig.expansionOffers);
         if (prices.isEmpty()) return unavailable(id, policy, Status.EMPTY);
         ExpansionEconomy money = ExpansionEconomy.current();
@@ -148,16 +149,24 @@ public final class IslandExpansion {
     private static Status charge(ServerPlayer player, Team team, ExpansionEconomy money,
                                  int blocks, double price, String currency) {
         if (!SkyblockSavedData.canSavePurchase(player.server)) return Status.FAILED;
+        Status status = charge(team.policy(), blocks, () -> money.withdraw(player, price, currency));
+        if (status == Status.BOUGHT) {
+            SkyBlock.getLogger().info("Island {} purchased +{} radius (total purchased {}), payer {}, price {} {}",
+                    team.getId(), blocks, team.policy().purchasedRadius(), player.getUUID(), price, currency);
+            team.updateLastChanged();
+            SkyblockSavedData.get(player.serverLevel()).saveAfterPurchase(player.server);
+        }
+        return status;
+    }
+
+    static Status charge(IslandPolicy policy, int blocks, Supplier<ExpansionEconomy.Payment> withdraw) {
+        if (!policy.canPurchase(blocks)) return Status.LIMIT;
         // The provider checks the live account and withdraws in a single operation.
-        return switch (money.withdraw(player, price, currency)) {
+        return switch (withdraw.get()) {
             case INSUFFICIENT -> Status.INSUFFICIENT;
             case FAILED -> Status.FAILED;
             case PAID -> {
-                team.policy().purchase(blocks);
-                SkyBlock.getLogger().info("Island {} purchased +{} radius (total purchased {}), payer {}, price {} {}",
-                        team.getId(), blocks, team.policy().purchasedRadius(), player.getUUID(), price, currency);
-                team.updateLastChanged();
-                SkyblockSavedData.get(player.serverLevel()).saveAfterPurchase(player.server);
+                policy.purchase(blocks);
                 yield Status.BOUGHT;
             }
         };

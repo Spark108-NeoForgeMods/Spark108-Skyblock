@@ -30,6 +30,28 @@ class SkyblockSavedDataTest {
     }
 
     @Test
+    void questRewardsAboveTheCeilingAreStillRecordedAndRestoredWithTheIslandPurchases() {
+        var data = SkyblockSavedData.load(new CompoundTag(), true);
+        UUID owner = UUID.randomUUID();
+        var island = add(data, "Home", UUID.randomUUID());
+        island.setPlayers(List.of(owner));
+        var policy = island.policy();
+        var tag = policy.save(null);
+        tag.putInt("bonus", 5);
+        policy.load(tag, island.getPlayers());
+        assertTrue(data.grantQuestRadius(owner, 870));
+        assertEquals(1000, policy.radius());
+        assertFalse(data.grantQuestRadius(owner, 200));
+        assertFalse(policy.canPurchase(1));
+        var saved = fromDisk(data);
+        var restored = saved.getTeam(island.getId()).policy();
+        assertEquals(1070, saved.getOrCreateMetaInfo(owner).questRadius());
+        assertEquals(1070, restored.questRadius());
+        assertEquals(5, restored.purchasedRadius());
+        assertEquals(1000, restored.radius());
+    }
+
+    @Test
     void rewardsWaitForOwnershipAndNeverMovePurchasedBlocksToTheNextIsland() {
         var data = SkyblockSavedData.load(new CompoundTag(), true);
         UUID first = UUID.randomUUID(), second = UUID.randomUUID(), guest = UUID.randomUUID();

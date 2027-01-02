@@ -1,17 +1,19 @@
 package ru.spark108.skyblock.protection;
 
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.protocol.game.ClientboundInitializeBorderPacket;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityTravelToDimensionEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -26,9 +28,10 @@ import java.util.*;
 
 @EventBusSubscriber(modid = SkyBlock.MOD_ID)
 public final class IslandBorders {
-    private record Wall(ResourceKey<Level> dimension, IslandBounds bounds) {}
+    private record Wall(ResourceKey<Level> dimension, IslandBounds bounds, int warningDistance) {}
     private static final Map<UUID, Wall> SENT = new HashMap<>();
     private static final Map<UUID, Integer> RETRY = new HashMap<>();
+    private static int lastMax, lastSpawn, lastDefault;
 
     private IslandBorders() {}
 
@@ -44,52 +47,95 @@ public final class IslandBorders {
         }
     }
 
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void start(ServerStartedEvent event) {
+        updateWorlds(event.getServer());
+    }
+
     @SubscribeEvent
-    public static void onServerTick(ServerTickEvent.Post event) {
-        var server = event.getServer();
-        if (server.getTickCount() % 100 != 0 || !WorldUtil.isSkyblock(server.overworld())) return;
-        for (var level : server.getAllLevels()) {
-            if (IslandAccess.team(level) != null) IslandForcing.prune(level, false);
-        }
+    public static void onServerTick(ServerTickEvent.Pre event) {
+        updateWorlds(event.getServer());
+    }
+
+    private static void updateWorlds(MinecraftServer server) {
+        if (!WorldUtil.isSkyblock(server.overworld())) return;
         var data = SkyblockSavedData.get(server.overworld());
+        boolean changed = lastMax != BorderConfig.maxRadius || lastDefault != BorderConfig.defaultRadius;
+        if (changed || lastSpawn != BorderConfig.spawnRadius) SENT.clear();
+        lastMax = BorderConfig.maxRadius;
+        lastSpawn = BorderConfig.spawnRadius;
+        lastDefault = BorderConfig.defaultRadius;
+        boolean periodic = server.getTickCount() % 100 == 0;
+        if (changed || periodic) refreshTeams(server, data, periodic);
+
+        // Vanilla broadcasts overworld changes to every client and copies them into other levels.
+        // Apply it first, then restore the independent centers and sizes of all other dimensions.
+        if (applyWorld(server.overworld(), data)) SENT.clear();
+        for (var level : server.getAllLevels()) {
+            if (level != server.overworld()) applyWorld(level, data);
+            if (periodic && IslandAccess.isIsland(level.dimension().location())) IslandForcing.prune(level, false);
+        }
+    }
+
+    private static boolean applyWorld(ServerLevel level, SkyblockSavedData data) {
+        if (WorldLimits.shared(level, data)) {
+            // Undo overworld delegation when the shared island grid lives in another dimension.
+            return WorldLimits.apply(level.getWorldBorder(), new IslandBounds(0, 0, IslandBounds.MAX_RADIUS), 1.0);
+        }
+        UUID id = IslandAccess.islandId(level.dimension().location());
+        var bounds = WorldLimits.bounds(level, data, id == null ? null : data.getTeam(id));
+        return WorldLimits.apply(level.getWorldBorder(), bounds, level.dimensionType().coordinateScale());
+    }
+
+    private static void refreshTeams(MinecraftServer server, SkyblockSavedData data, boolean periodic) {
+        boolean changed = false;
+        long now = System.currentTimeMillis();
         for (Team team : data.getTeams()) {
             if (team.isSpawn()) continue;
-            if (team.policy().recalculate(System.currentTimeMillis())) team.updateLastChanged();
-            if (team.policy().owner() != null && (server.getPlayerList().getPlayer(team.policy().owner()) != null
+            changed |= team.policy().recalculate(now);
+            if (periodic && team.policy().owner() != null && (server.getPlayerList().getPlayer(team.policy().owner()) != null
                     || server.getTickCount() % 1200 == 0 && server.getLevel(team.getTeamLevelKey()) != null)) {
                 IslandAccess.refresh(server, team);
             }
         }
+        if (changed) data.setDirty();
     }
 
     @SubscribeEvent
     public static void onPlayerTick(PlayerTickEvent.Pre event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || !player.isAlive()) return;
-        Team team = IslandAccess.team(player.serverLevel());
-        if (team == null || IslandAccess.bypass(player)) {
-            reset(player);
-            return;
-        }
-
+        ServerLevel level = player.serverLevel();
+        if (!WorldUtil.isSkyblock(level)) return;
         if (player.tickCount < RETRY.getOrDefault(player.getUUID(), 0)) return;
-        if (ProtectionConfig.enabled && !IslandAccess.canVisit(player, team)) {
+        var data = SkyblockSavedData.get(level);
+        Team team = IslandAccess.team(level);
+        boolean personal = team != null && !IslandAccess.bypass(player);
+        if (personal && ProtectionConfig.enabled && !IslandAccess.canVisit(player, team)) {
             eject(player);
             return;
         }
-        if (ProtectionConfig.enabled && !team.hasPlayer(player) && !team.policy().enabled("guest_flight")
+        if (personal && ProtectionConfig.enabled && !team.hasPlayer(player) && !team.policy().enabled("guest_flight")
                 && !player.isCreative() && !player.isSpectator() && player.getAbilities().flying) {
             player.getAbilities().flying = false;
             player.onUpdateAbilities();
         }
 
-        IslandBounds travel = IslandAccess.travel(team);
-        if (travel.limited() && BorderConfig.borderMode == BorderConfig.Mode.HARD_BORDER) {
-            send(player, travel);
+        IslandBounds world;
+        if (WorldLimits.shared(level, data)) {
+            Wall last = SENT.get(player.getUUID());
+            world = last != null && last.dimension().equals(level.dimension()) && last.bounds().contains(player.getX(), player.getZ())
+                    ? last.bounds() : WorldLimits.sharedBounds(data, player.getX(), player.getZ());
         } else {
-            reset(player);
+            world = WorldLimits.bounds(level, data, team);
         }
-        if (travel.limited() && BorderConfig.borderMode != BorderConfig.Mode.BUILD_ONLY
-                && !travel.contains(player.getX(), player.getZ())) {
+        IslandBounds travel = personal && BorderConfig.borderMode != BorderConfig.Mode.BUILD_ONLY
+                ? IslandAccess.travel(team) : world;
+        send(player, BorderConfig.borderMode == BorderConfig.Mode.HARD_BORDER ? travel : world);
+        if (!travel.contains(player.getX(), player.getZ())) {
+            if (team == null) {
+                eject(player);
+                return;
+            }
             // Return to a checked island spawn rather than pushing a player into a solid wall.
             player.stopRiding();
             player.setDeltaMovement(Vec3.ZERO);
@@ -101,7 +147,7 @@ public final class IslandBorders {
             player.connection.resetPosition();
             player.displayClientMessage(Component.literal("Вы достигли границы острова"), true);
         }
-        if (player.tickCount % 20 == 0) {
+        if (personal && player.tickCount % 20 == 0) {
             var bounds = IslandAccess.bounds(team);
             if (!bounds.limited()) return;
             double distance = bounds.distance(player.getX(), player.getZ());
@@ -115,7 +161,7 @@ public final class IslandBorders {
 
     public static void eject(ServerPlayer player) {
         if (player.tickCount < RETRY.getOrDefault(player.getUUID(), 0)) return;
-        reset(player);
+        SENT.remove(player.getUUID());
         player.stopRiding();
         player.resetFallDistance();
         player.setDeltaMovement(Vec3.ZERO);
@@ -135,21 +181,17 @@ public final class IslandBorders {
     }
 
     private static void send(ServerPlayer player, IslandBounds bounds) {
-        Wall wall = new Wall(player.level().dimension(), bounds);
+        Wall wall = new Wall(player.level().dimension(), bounds, BorderConfig.warningDistance);
         if (wall.equals(SENT.get(player.getUUID()))) return;
-        // Never mutate the shared server world border. Each client receives only its own island wall.
-        WorldBorder border = new WorldBorder();
-        border.setCenter(bounds.x(), bounds.z());
-        border.setSize(2.0 * bounds.radius());
-        border.setWarningBlocks(BorderConfig.warningDistance);
-        player.connection.send(new ClientboundInitializeBorderPacket(border));
+        player.connection.send(WorldLimits.packet(bounds, player.level().dimensionType().coordinateScale(),
+                player.serverLevel().getWorldBorder().getAbsoluteMaxSize()));
         SENT.put(player.getUUID(), wall);
     }
 
-    private static void reset(ServerPlayer player) {
-        if (SENT.remove(player.getUUID()) != null) {
-            player.connection.send(new ClientboundInitializeBorderPacket(player.serverLevel().getWorldBorder()));
-        }
+    @SubscribeEvent
+    public static void changedLevel(PlayerEvent.PlayerChangedDimensionEvent event) {
+        SENT.remove(event.getEntity().getUUID());
+        RETRY.remove(event.getEntity().getUUID());
     }
 
     @SubscribeEvent
@@ -168,6 +210,7 @@ public final class IslandBorders {
     public static void stop(ServerStoppedEvent event) {
         SENT.clear();
         RETRY.clear();
+        lastMax = lastSpawn = lastDefault = 0;
         IslandAccess.clear();
         SpawnProtection.clear();
         if (ModList.get().isLoaded("luckperms")) IslandLuckPerms.clear();

@@ -106,17 +106,19 @@ final class IslandScreen extends IslandMenu {
             boolean readable = PermissionBridge.canView(this.minecraft.player, this.team);
             var policy = this.team.policy();
             boolean owner = policy.isOwner(this.minecraft.player.getUUID());
+            boolean atLimit = policy.radius() >= policy.maxRadius();
             this.territoryRows = territoryRows(policy);
             int y = territoryY(7, this.territoryRows);
             int height = territoryY(8, this.territoryRows) - y - grid.gap();
             int width = this.expansionWidth();
             Button expand = this.addRenderableWidget(Ui.button(grid.right() - width, y, width, height,
-                    ComponentBuilder.text("expansion.open"),
+                    ComponentBuilder.text(atLimit ? "expansion.maximum" : "expansion.open"),
                     () -> this.minecraft.setScreen(new IslandExpansionScreen(this.team, this))));
             boolean separate = SkyblockSavedData.get(this.minecraft.level).hasSeparateIslandWorlds();
-            expand.active = readable && owner && separate && policy.radius() > 0;
-            if (!expand.active) expand.setTooltip(Tooltip.create(ComponentBuilder.text(
-                    !separate ? "expansion.shared" : owner ? "expansion.unlimited" : "expansion.owner")));
+            expand.active = readable && owner && separate && !atLimit;
+            if (!expand.active) expand.setTooltip(Tooltip.create(atLimit
+                    ? ComponentBuilder.text("expansion.at_limit", policy.maxRadius())
+                    : ComponentBuilder.text(!separate ? "expansion.shared" : "expansion.owner")));
             int limits = grid.left() + grid.width() * 2 / 5;
             back = grid.left() + grid.width() * 3 / 4;
             this.addRenderableWidget(Ui.primary(grid.left(), grid.y(8), limits - grid.left() - 4, grid.rowHeight(8),
@@ -439,18 +441,14 @@ final class IslandScreen extends IslandMenu {
         BlockPos center = this.team.getIsland().getCenter();
         int r = policy.radius();
         int rows = this.territoryRows;
-        int offset = r > 0 ? 0 : 4;
-        if (offset > 0) this.illustration(g, "home", grid.top(), grid.top() + offset * (grid.y(8) - grid.top()) / rows);
-        this.row(g, offset, rows, "owner", this.playerName(policy.owner()));
-        this.row(g, offset + 1, rows, "center", center.getX() + ", " + center.getZ());
-        this.row(g, offset + 2, rows, "radius", r < 0 ? label("unlimited").getString() : Integer.toString(r));
-        if (r > 0) {
-            long side = 2L * r;
-            this.row(g, 3, rows, "dimensions", side + " × " + side);
-            this.row(g, 4, rows, "area", String.format(Locale.ROOT, "%,d", side * side).replace(',', ' '));
-            this.row(g, 5, rows, "range_x", (center.getX() - r) + " … " + (center.getX() + r - 1));
-            this.row(g, 6, rows, "range_z", (center.getZ() - r) + " … " + (center.getZ() + r - 1));
-        }
+        long side = 2L * r;
+        this.row(g, 0, rows, "owner", this.playerName(policy.owner()));
+        this.row(g, 1, rows, "center", center.getX() + ", " + center.getZ());
+        this.row(g, 2, rows, "radius", r + " / " + policy.maxRadius());
+        this.row(g, 3, rows, "dimensions", side + " × " + side);
+        this.row(g, 4, rows, "area", String.format(Locale.ROOT, "%,d", side * side).replace(',', ' '));
+        this.row(g, 5, rows, "range_x", (center.getX() - r) + " … " + (center.getX() + r - 1));
+        this.row(g, 6, rows, "range_z", (center.getZ() - r) + " … " + (center.getZ() + r - 1));
         int y = territoryY(7, rows);
         int height = territoryY(8, rows) - y - grid.gap();
         int width = grid.width() - this.expansionWidth() - 4;

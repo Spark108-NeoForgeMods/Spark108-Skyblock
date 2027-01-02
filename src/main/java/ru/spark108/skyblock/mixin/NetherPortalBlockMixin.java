@@ -81,9 +81,14 @@ public abstract class NetherPortalBlockMixin {
                 startPos.move(Direction.UP);
             }
         }
+        var settings = TemplateUtil.STRUCTURE_PLACE_SETTINGS.copy().setRotation(rotation);
+        var area = netherPortalTemplate.getStructure().getBoundingBox(settings, startPos);
+        // Let vanilla find a different exit if the template would straddle the border.
+        if (!worldBorder.isWithinBounds(new BlockPos(area.minX(), area.minY(), area.minZ()))
+                || !worldBorder.isWithinBounds(new BlockPos(area.maxX(), area.maxY(), area.maxZ()))) return;
         netherPortalTemplate.getStructure().placeInWorld(destination,
                 startPos, startPos,
-                TemplateUtil.STRUCTURE_PLACE_SETTINGS.copy().setRotation(rotation),
+                settings,
                 destination.random,
                 Block.UPDATE_ALL);
 
@@ -100,10 +105,6 @@ public abstract class NetherPortalBlockMixin {
             }
 
             ConfiguredTemplate.placeNetherSpreads(TemplatesConfig.netherSpreads, destination, team, portalBlockPos, destination.random, Block.UPDATE_ALL);
-        }
-
-        if (!worldBorder.isWithinBounds(startPos)) {
-            cir.setReturnValue(null);
         }
 
         BlockUtil.FoundRectangle rectangle = new BlockUtil.FoundRectangle(portalBlockPos, 2, 3);

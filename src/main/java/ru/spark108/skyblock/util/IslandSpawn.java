@@ -11,10 +11,10 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import ru.spark108.skyblock.config.common.SpawnConfig;
-import ru.spark108.skyblock.config.common.WorldConfig;
 import ru.spark108.skyblock.data.Team;
 import ru.spark108.skyblock.protection.IslandAccess;
 import ru.spark108.skyblock.protection.IslandBounds;
+import ru.spark108.skyblock.protection.WorldLimits;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -28,11 +28,10 @@ final class IslandSpawn {
     record Destination(Vec3 position, int yaw) {}
 
     static IslandBounds bounds(ServerLevel level, Team team) {
-        if (team.isSpawn()) return new IslandBounds(0, 0, IslandBounds.UNLIMITED);
+        if (level.dimension().equals(Team.SPAWN_LEVEL_KEY)) return WorldLimits.around(team);
         if (IslandAccess.isIsland(level.dimension().location())) return IslandAccess.bounds(team);
         // A shared world has no team-specific dimension to prevent setting home on another island.
-        BlockPos center = team.getIsland().getCenter();
-        return new IslandBounds(center.getX(), center.getZ(), WorldConfig.islandDistance / 2);
+        return WorldLimits.sharedBounds(team);
     }
 
     @Nullable
@@ -43,6 +42,7 @@ final class IslandSpawn {
             var lobby = new ArrayList<>(team.getPossibleSpawns());
             Collections.shuffle(lobby);
             for (var point : lobby) {
+                if (!bounds(level, team).contains(point.pos())) continue;
                 Vec3 target = safePosition(level, point.pos());
                 if (target != null) return new Destination(target, point.direction().getYRot());
             }

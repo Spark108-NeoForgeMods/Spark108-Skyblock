@@ -2,6 +2,7 @@ package ru.spark108.skyblock.protection;
 
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
+import ru.spark108.skyblock.config.common.BorderConfig;
 
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -30,8 +31,9 @@ class IslandPolicyTest {
     }
 
     @Test
-    void largestActiveMetadataWinsAndOnlyMinusOneRemovesTheBorder() {
+    void largestMetadataWinsAndMinusOneRequestsTheConfiguredMaximum() {
         assertEquals(384, IslandBounds.largest(List.of("128", " 384 ", "256", "NaN", "-2", "30000000")));
+        assertEquals(1024, IslandBounds.largest(List.of("512", "1024")));
         assertEquals(-1, IslandBounds.largest(List.of("512", "-1", "1024")));
         assertEquals(0, IslandBounds.largest(List.of("0", "xyz", "-4")));
     }
@@ -125,7 +127,7 @@ class IslandPolicyTest {
     }
 
     @Test
-    void fixedAndUnlimitedRadiiBlockPurchasesButPreserveEarlierBonuses() {
+    void fixedAndMaximumRadiiBlockPurchasesButPreserveEarlierBonuses() {
         var policy = new IslandPolicy();
         policy.purchase(1);
         policy.overrideRadius(160);
@@ -133,10 +135,11 @@ class IslandPolicyTest {
         assertThrows(IllegalArgumentException.class, () -> policy.purchase(1));
         assertEquals(160, policy.radius());
         policy.overrideRadius(-1);
+        assertEquals(BorderConfig.maxRadius, policy.radius());
         assertFalse(policy.canPurchase(1));
         policy.overrideRadius(0);
         policy.updatePermission(-1, System.currentTimeMillis());
-        assertEquals(-1, policy.radius());
+        assertEquals(BorderConfig.maxRadius, policy.radius());
         assertFalse(policy.canPurchase(1));
         assertEquals(1, policy.purchasedRadius());
         policy.updatePermission(120, System.currentTimeMillis());
@@ -150,7 +153,7 @@ class IslandPolicyTest {
         assertFalse(policy.canPurchase(0));
         assertFalse(policy.canPurchase(-1));
         assertFalse(policy.canPurchase(Integer.MAX_VALUE));
-        int max = IslandBounds.MAX_RADIUS;
+        int max = BorderConfig.maxRadius;
         policy.updatePermission(max - 5, System.currentTimeMillis());
         assertTrue(policy.canPurchase(5));
         assertFalse(policy.canPurchase(6));
@@ -180,14 +183,14 @@ class IslandPolicyTest {
         assertEquals(3, policy.questRadius());
         assertEquals(5, policy.purchasedRadius());
         policy.updatePermission(-1, System.currentTimeMillis());
-        assertEquals(-1, policy.radius());
+        assertEquals(BorderConfig.maxRadius, policy.radius());
         policy.transfer(owner);
         assertEquals(153, policy.radius());
         assertEquals(20, policy.questRadius());
         policy.overrideRadius(50);
         assertEquals(50, policy.radius());
         policy.overrideRadius(0);
-        policy.updatePermission(IslandBounds.MAX_RADIUS - 26, System.currentTimeMillis());
+        policy.updatePermission(BorderConfig.maxRadius - 26, System.currentTimeMillis());
         assertTrue(policy.canPurchase(1));
         assertFalse(policy.canPurchase(2));
     }
@@ -233,14 +236,14 @@ class IslandPolicyTest {
     }
 
     @Test
-    void adminOverridesAndUnlimitedRestorationEndGrace() {
+    void restoringMaximumAccessAfterAnAdminOverrideEndsGrace() {
         var policy = new IslandPolicy();
         policy.updatePermission(-1, System.currentTimeMillis());
         policy.overrideRadius(64);
         assertEquals(64, policy.radius());
-        assertEquals(-1, policy.travelRadius(System.currentTimeMillis()));
+        assertEquals(BorderConfig.maxRadius, policy.travelRadius(System.currentTimeMillis()));
         policy.overrideRadius(0);
-        assertEquals(-1, policy.radius());
+        assertEquals(BorderConfig.maxRadius, policy.radius());
         assertEquals(0, policy.graceUntil());
         assertThrows(IllegalArgumentException.class, () -> policy.overrideRadius(-2));
     }
